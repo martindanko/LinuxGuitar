@@ -636,29 +636,10 @@ void App::drawHighway3D(ImVec2 size) {
             const float X = n.fret == 0 ? Xc : fingerX(std::min(n.fret, kMaxFret));
             if (!inView(X)) continue;
             const ImVec2 at = P2(X, stringS(n.string, X), stringH(X));
-            const int count = hit ? (j == Judge::Perfect ? 16 : 11) : 4;
-            for (int m = 0; m < count; ++m) {
-                const float ang = 3.14159f * (1.1f + 0.8f * ((m * 37 + i * 13) % 100) / 100.f);
-                const float sp = (90.f + ((m * 53 + i * 7) % 100) * 2.2f) * s;
-                sparks_.push_back({at, ImVec2(std::cos(ang) * sp, std::sin(ang) * sp), 1.f, hit ? stringColor(n.string) : P.red});
-            }
+            spawnSparks(at, hit ? stringColor(n.string) : P.red, hit ? (j == Judge::Perfect ? 16 : 11) : 4, i);
         }
     }
-    for (size_t i = 0; i < sparks_.size();) {
-        Spark& sp = sparks_[i];
-        sp.life -= dt * 2.2f;
-        if (sp.life <= 0) {
-            sparks_[i] = sparks_.back();
-            sparks_.pop_back();
-            continue;
-        }
-        sp.vel.y += 520.f * s * dt;
-        sp.pos.x += sp.vel.x * dt;
-        sp.pos.y += sp.vel.y * dt;
-        dl->AddCircleFilled(sp.pos, (2.4f * sp.life + 0.6f) * s, withAlpha(sp.col, sp.life));
-        ++i;
-    }
-    if (sparks_.size() > 600) sparks_.erase(sparks_.begin(), sparks_.begin() + 200);
+    drawSparks(dl, dt);
 
     // ---- labels: fret numbers under the neck, string names at the right edge
     for (int fr = 1; fr <= kMaxFret; ++fr) {
@@ -687,47 +668,7 @@ void App::drawHighway3D(ImVec2 size) {
         }
     }
 
-    // ---- header: section (or the trainer's phrase), and the streak counter
-    {
-        std::string head, sub;
-        if (trainerOn_) {
-            head = phraseLabel(trainer_.phrase());
-            char b[96];
-            std::snprintf(b, sizeof b, tr("loop %d \xc2\xb7 %d%% speed \xc2\xb7 goal %d%%"), (int)trainer_.loops().size() + 1, trainer_.speedPct(),
-                          trainer_.config().goalPct);
-            sub = b;
-        } else {
-            for (auto& sec : tl->sections)
-                if (sec.first <= pos + 1e-6) head = loc(sec.second);
-        }
-        if (!head.empty()) dl->AddText(boldFont(), fsBase * 1.15f, ImVec2(p.x + 12 * s, p.y + 8 * s), P.accent, head.c_str());
-        if (!sub.empty()) dl->AddText(ImVec2(p.x + 12 * s, p.y + 10 * s + fsBase * 1.2f), P.textDim, sub.c_str());
-        const int combo = stats_.combo;
-        if (combo > 0) {
-            const float heat = std::min(1.f, combo / 16.f);
-            char b[16];
-            std::snprintf(b, sizeof b, "%d\xc3\x97", combo);  // multiplication sign
-            const float big = fsBase * (1.5f + 0.5f * heat);
-            const ImVec2 ts = boldFont()->CalcTextSizeA(big, FLT_MAX, 0, b);
-            const ImU32 c = heat < 0.5f ? lerpColor(P.text, P.accent2, heat * 2) : lerpColor(P.accent2, P.accent, heat * 2 - 1);
-            dl->AddText(boldFont(), big, ImVec2(q.x - 14 * s - ts.x, p.y + 6 * s), c, b);
-            const char* lab = tr("streak");
-            dl->AddText(ImVec2(q.x - 14 * s - TextWidth(lab), p.y + 8 * s + ts.y), P.textDim, lab);
-        }
-    }
-
-    // Count-in / waiting
-    if (pa.state() == TransportState::CountIn) {
-        char b[16];
-        std::snprintf(b, sizeof b, "%d", std::max(1, (int)std::ceil(pa.countInLeft())));
-        const float fs = ImGui::GetStyle().FontSizeBase * 4.f;
-        const ImVec2 ts = boldFont()->CalcTextSizeA(fs, FLT_MAX, 0, b);
-        dl->AddText(boldFont(), fs, ImVec2(p.x + W * 0.5f - ts.x * 0.5f, p.y + H * 0.25f - ts.y * 0.5f), withAlpha(P.yellow, 0.85f), b);
-    } else if (holding) {
-        const char* t = tr("Waiting for you...");
-        dl->AddText(boldFont(), fsBase * 1.1f, ImVec2(p.x + W * 0.5f - TextWidth(t) * 0.55f, p.y + 10 * s), P.purple, t);
-    }
-    drawLaneBanner(dl, p, q);
+    drawLaneHud(dl, p, q);
     dl->PopClipRect();
 
     if (hovered) {
@@ -735,6 +676,79 @@ void App::drawHighway3D(ImVec2 size) {
         const float wv = ImGui::GetIO().MouseWheel;
         if (wv != 0) settings_.zoom = std::clamp(settings_.zoom * (wv > 0 ? 1.1f : 1.f / 1.1f), 0.5f, 2.5f);
     }
+}
+
+// Sparks where a note was judged: a burst from `at`, falling under gravity (screen space)
+void App::spawnSparks(ImVec2 at, ImU32 col, int count, int seed) {
+    const float s = S();
+    for (int m = 0; m < count; ++m) {
+        const float ang = 3.14159f * (1.1f + 0.8f * ((m * 37 + seed * 13) % 100) / 100.f);
+        const float sp = (90.f + ((m * 53 + seed * 7) % 100) * 2.2f) * s;
+        sparks_.push_back({at, ImVec2(std::cos(ang) * sp, std::sin(ang) * sp), 1.f, col});
+    }
+    if (sparks_.size() > 600) sparks_.erase(sparks_.begin(), sparks_.begin() + 200);
+}
+
+void App::drawSparks(ImDrawList* dl, float dt) {
+    const float s = S();
+    for (size_t i = 0; i < sparks_.size();) {
+        Spark& sp = sparks_[i];
+        sp.life -= dt * 2.2f;
+        if (sp.life <= 0) {
+            sparks_[i] = sparks_.back();
+            sparks_.pop_back();
+            continue;
+        }
+        sp.vel.y += 520.f * s * dt;
+        sp.pos.x += sp.vel.x * dt;
+        sp.pos.y += sp.vel.y * dt;
+        dl->AddCircleFilled(sp.pos, (2.4f * sp.life + 0.6f) * s, withAlpha(sp.col, sp.life));
+        ++i;
+    }
+}
+
+// Over a 3D view: the section (or the trainer's phrase), the streak counter, the count-in or "waiting", and the banner
+void App::drawLaneHud(ImDrawList* dl, ImVec2 p, ImVec2 q) {
+    const float s = S(), fsBase = ImGui::GetFontSize();
+    const float W = q.x - p.x, H = q.y - p.y;
+    auto tl = practice_.timeline();
+    PracticeAudio& pa = practice_.audio();
+    std::string head, sub;
+    if (trainerOn_) {
+        head = phraseLabel(trainer_.phrase());
+        char b[96];
+        std::snprintf(b, sizeof b, tr("loop %d \xc2\xb7 %d%% speed \xc2\xb7 goal %d%%"), (int)trainer_.loops().size() + 1, trainer_.speedPct(),
+                      trainer_.config().goalPct);
+        sub = b;
+    } else if (tl) {
+        for (auto& sec : tl->sections)
+            if (sec.first <= heardPos_ + 1e-6) head = loc(sec.second);
+    }
+    if (!head.empty()) dl->AddText(boldFont(), fsBase * 1.15f, ImVec2(p.x + 12 * s, p.y + 8 * s), P.accent, head.c_str());
+    if (!sub.empty()) dl->AddText(ImVec2(p.x + 12 * s, p.y + 10 * s + fsBase * 1.2f), P.textDim, sub.c_str());
+    const int combo = stats_.combo;
+    if (combo > 0) {
+        const float heat = std::min(1.f, combo / 16.f);
+        char b[16];
+        std::snprintf(b, sizeof b, "%d\xc3\x97", combo);  // multiplication sign
+        const float big = fsBase * (1.5f + 0.5f * heat);
+        const ImVec2 ts = boldFont()->CalcTextSizeA(big, FLT_MAX, 0, b);
+        const ImU32 c = heat < 0.5f ? lerpColor(P.text, P.accent2, heat * 2) : lerpColor(P.accent2, P.accent, heat * 2 - 1);
+        dl->AddText(boldFont(), big, ImVec2(q.x - 14 * s - ts.x, p.y + 6 * s), c, b);
+        const char* lab = tr("streak");
+        dl->AddText(ImVec2(q.x - 14 * s - TextWidth(lab), p.y + 8 * s + ts.y), P.textDim, lab);
+    }
+    if (pa.state() == TransportState::CountIn) {
+        char b[16];
+        std::snprintf(b, sizeof b, "%d", std::max(1, (int)std::ceil(pa.countInLeft())));
+        const float fs = ImGui::GetStyle().FontSizeBase * 4.f;
+        const ImVec2 ts = boldFont()->CalcTextSizeA(fs, FLT_MAX, 0, b);
+        dl->AddText(boldFont(), fs, ImVec2(p.x + W * 0.5f - ts.x * 0.5f, p.y + H * 0.25f - ts.y * 0.5f), withAlpha(P.yellow, 0.85f), b);
+    } else if (pa.holding()) {
+        const char* t = tr("Waiting for you...");
+        dl->AddText(boldFont(), fsBase * 1.1f, ImVec2(p.x + W * 0.5f - TextWidth(t) * 0.55f, p.y + 10 * s), P.purple, t);
+    }
+    drawLaneBanner(dl, p, q);
 }
 
 }  // namespace gs

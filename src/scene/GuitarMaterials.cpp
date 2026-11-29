@@ -16,9 +16,11 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUv;
 layout(location = 3) in mat4 aModel;
 layout(location = 7) in vec4 aParams;
+layout(location = 8) in vec4 aColor;
 uniform mat4 uViewProj;
 uniform mat4 uLightViewProj;
 uniform float uBoardRadius;
+out vec4 vColor;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vLocal;
@@ -39,6 +41,7 @@ void main() {
     vAxis = normalize(mat3(aModel) * vec3(0.0, 0.0, 1.0));
     vUv = aUv;
     vParams = aParams;
+    vColor = aColor;
     vLightPos = uLightViewProj * w;
     gl_Position = uViewProj * w;
 }
@@ -55,8 +58,11 @@ in vec3 vLocal;
 in vec3 vAxis;
 in vec2 vUv;
 in vec4 vParams;
+in vec4 vColor;
 in vec4 vLightPos;
-uniform int uMaterial;      // 0 rosewood, 1 maple, 2 fret metal, 3 string, 4 pearl, 5 bone
+uniform int uMaterial;      // 0 rosewood, 1 maple, 2 fret metal, 3 string, 4 pearl, 5 bone, 6 note, 7 highway, 8 line
+uniform float uStringGlow[6];
+uniform vec3 uStringColor[6];
 uniform vec3 uCamPos;
 uniform vec3 uLightDir;     // toward the key light
 uniform sampler2D uShadow;
@@ -100,6 +106,13 @@ vec3 studio(vec3 r) {
 }
 
 void main() {
+    // The highway and its lines fade into the background with distance
+    const vec3 background = vec3(0.055, 0.058, 0.07);
+    float fog = (uMaterial >= 7) ? smoothstep(25.0, 110.0, length(uCamPos - vWorld)) : 0.0;
+    if (uMaterial == 8) {  // lane and beat lines: plain light, no shading
+        fragColor = vec4(pow(clamp(vColor.rgb, 0.0, 1.0), vec3(1.0 / 2.2)), vColor.a * (1.0 - fog));
+        return;
+    }
     vec3 N = normalize(vNormal);
     vec3 V = normalize(uCamPos - vWorld);
     vec3 base;
@@ -122,6 +135,11 @@ void main() {
         base = mix(vec3(0.42, 0.24, 0.085), vec3(0.62, 0.40, 0.16), g);
         specAmt = 0.35;
         shininess = 35.0;
+        if (vParams.x > 0.5) {  // the headstock's face: glossy, amber-tinted lacquer
+            base = mix(vec3(0.21, 0.085, 0.018), vec3(0.37, 0.16, 0.04), g);
+            specAmt = 0.75;
+            shininess = 110.0;
+        }
     } else if (uMaterial == 2) {
         // Nickel-silver frets, polished
         base = vec3(0.72, 0.71, 0.68);
@@ -150,11 +168,21 @@ void main() {
         if (vParams.x > 0.5) base *= 0.9;
         specAmt = 0.5;
         shininess = 60.0;
-    } else {
+    } else if (uMaterial == 5) {
         // Bone nut
         base = vec3(0.70, 0.66, 0.56) * (0.92 + 0.08 * fbm(vWorld.xy * 20.0));
         specAmt = 0.25;
         shininess = 30.0;
+    } else if (uMaterial == 6) {
+        // Notes, rings, tails: glossy coloured plastic
+        base = vColor.rgb;
+        specAmt = 0.55;
+        shininess = 80.0;
+    } else {
+        // The highway beyond the neck: a dark matte surface
+        base = vec3(0.016, 0.017, 0.024);
+        specAmt = 0.04;
+        shininess = 8.0;
     }
 
     vec3 L = normalize(uLightDir);
@@ -171,8 +199,43 @@ void main() {
     vec3 col = base * (1.0 - metal) * (ambient + key * ndl * sh + fill * max(dot(N, fillDir), 0.0));
     col += F * specAmt * specTerm * key * ndl * mix(0.15, 1.0, sh);
     col += F * studio(reflect(-V, N)) * mix(0.12 * specAmt, 0.9, metal);
+    if (uMaterial == 6) col += base * vParams.z;  // a little light of its own
+    if (uMaterial == 3) {                          // a string lit up in its colour
+        int s = clamp(int(vParams.z + 0.5), 0, 5);
+        col += uStringColor[s] * uStringGlow[s] * 0.9;
+    }
     col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);  // ACES-style tone curve
-    fragColor = vec4(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+    fragColor = vec4(mix(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), background, fog), uMaterial == 6 ? vColor.a : 1.0);
+}
+)";
+
+// Glow sprites: a camera-facing square per instance (centre = model translation, size = model[0][0]) with a soft round
+// falloff, added on top of the image
+const char* kGlowVertex = R"(#version 330 core
+layout(location = 0) in vec3 aPos;
+layout(location = 3) in mat4 aModel;
+layout(location = 8) in vec4 aColor;
+uniform mat4 uViewProj;
+uniform vec3 uCamRight;
+uniform vec3 uCamUp;
+out vec2 vQ;
+out vec4 vColor;
+void main() {
+    vQ = aPos.xz;
+    vColor = aColor;
+    vec3 c = aModel[3].xyz + (uCamRight * aPos.x + uCamUp * aPos.z) * aModel[0][0];
+    gl_Position = uViewProj * vec4(c, 1.0);
+}
+)";
+
+const char* kGlowFragment = R"(#version 330 core
+in vec2 vQ;
+in vec4 vColor;
+out vec4 fragColor;
+void main() {
+    float r2 = dot(vQ, vQ);
+    float a = exp(-r2 * 4.0) * (1.0 - smoothstep(0.6, 1.0, r2));
+    fragColor = vec4(vColor.rgb * vColor.a * a, 1.0);
 }
 )";
 
@@ -225,7 +288,8 @@ bool GuitarMaterials::init(std::string& err) {
     lit_ = link(kVertex, kLitFragment, err);
     if (!lit_) return false;
     depth_ = link(kVertex, kDepthFragment, err);
-    if (!depth_) {
+    glow_ = depth_ ? link(kGlowVertex, kGlowFragment, err) : 0;
+    if (!depth_ || !glow_) {
         release();
         return false;
     }
@@ -237,6 +301,11 @@ bool GuitarMaterials::init(std::string& err) {
     litLightDir_ = gl::GetUniformLocation(lit_, "uLightDir");
     litShadow_ = gl::GetUniformLocation(lit_, "uShadow");
     litTexel_ = gl::GetUniformLocation(lit_, "uShadowTexel");
+    litStringGlow_ = gl::GetUniformLocation(lit_, "uStringGlow");
+    litStringColor_ = gl::GetUniformLocation(lit_, "uStringColor");
+    glowViewProj_ = gl::GetUniformLocation(glow_, "uViewProj");
+    glowRight_ = gl::GetUniformLocation(glow_, "uCamRight");
+    glowUp_ = gl::GetUniformLocation(glow_, "uCamUp");
     depthViewProj_ = gl::GetUniformLocation(depth_, "uViewProj");
     depthRadius_ = gl::GetUniformLocation(depth_, "uBoardRadius");
     return true;
@@ -245,7 +314,8 @@ bool GuitarMaterials::init(std::string& err) {
 void GuitarMaterials::release() {
     if (lit_) gl::DeleteProgram(lit_);
     if (depth_) gl::DeleteProgram(depth_);
-    lit_ = depth_ = 0;
+    if (glow_) gl::DeleteProgram(glow_);
+    lit_ = depth_ = glow_ = 0;
 }
 
 void GuitarMaterials::beginDepth(const glm::mat4& lightViewProj, float boardRadius) {
@@ -267,5 +337,17 @@ void GuitarMaterials::beginLit(const glm::mat4& viewProj, const glm::mat4& light
 }
 
 void GuitarMaterials::setMaterial(Material m) { gl::Uniform1i(litMaterial_, (int)m); }
+
+void GuitarMaterials::setStringGlow(const float glow[6], const glm::vec3 colors[6]) {
+    gl::Uniform1fv(litStringGlow_, 6, glow);
+    gl::Uniform3fv(litStringColor_, 6, &colors[0].x);
+}
+
+void GuitarMaterials::beginGlow(const glm::mat4& viewProj, const glm::vec3& camRight, const glm::vec3& camUp) {
+    gl::UseProgram(glow_);
+    gl::UniformMatrix4fv(glowViewProj_, 1, GL_FALSE, glm::value_ptr(viewProj));
+    gl::Uniform3f(glowRight_, camRight.x, camRight.y, camRight.z);
+    gl::Uniform3f(glowUp_, camUp.x, camUp.y, camUp.z);
+}
 
 }  // namespace gs::scene

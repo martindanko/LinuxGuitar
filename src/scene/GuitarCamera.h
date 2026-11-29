@@ -15,6 +15,9 @@ struct GuitarCamera {
     glm::vec3 forward() const;
     glm::mat4 view() const;
     glm::mat4 projection(float aspect) const;
+    // Moves the camera back along its line of sight, keeping its angles, so it looks at `target` and a stretch `span`
+    // (cm) wide there fills the view's width
+    void frame(const glm::vec3& target, float span, float aspect);
 
     // Near the player end, a little above the fretboard, looking along the neck with a slight tilt
     static GuitarCamera alongNeck();

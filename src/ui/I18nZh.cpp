@@ -481,7 +481,6 @@ void registerUiTranslations() {
         {"By phrase", "各乐句"},
         {"Practise \"%s\" in the phrase trainer", "用乐句训练练习 \"%s\""},
         // 3D guitar scene preview
-        {"3D neck preview", "3D 琴颈预览"},
         {"Hide camera", "收起相机"},
         {"Camera...", "相机..."},
         {"Along the neck", "顺着琴颈看"},
@@ -490,7 +489,7 @@ void registerUiTranslations() {
         {"Look left/right", "左右转动"},
         {"Look up/down", "上下倾斜"},
         {"Field of view", "视野"},
-        {"3D guitar scene unavailable: %s", "3D 吉他场景不可用: %s"},
+        {"Follow the notes", "跟随音符"},
     };
     addTranslations(kZh);
 }

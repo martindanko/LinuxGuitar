@@ -931,11 +931,12 @@ void App::drawPractice() {
     drawTransport();
     drawTimeline(24 * s);
     ImVec2 avail = ImGui::GetContentRegionAvail();
-    const bool deep = settings_.lane3d || opt_.neckPreview > 0;
-    const float hwH = std::max(200.f * s, avail.y * (deep ? 0.64f : 0.52f));  // the 3D neck needs room
-    if (opt_.neckPreview > 0) drawNeckPreview(ImVec2(avail.x, hwH));
-    else if (settings_.lane3d) drawHighway3D(ImVec2(avail.x, hwH));
-    else drawHighway(ImVec2(avail.x, hwH));
+    const float hwH = std::max(200.f * s, avail.y * (settings_.lane3d ? 0.64f : 0.52f));  // the 3D neck needs room
+    if (settings_.lane3d) {
+        if (!drawNeck3D(ImVec2(avail.x, hwH))) drawHighway3D(ImVec2(avail.x, hwH));  // simple drawn view if OpenGL can't
+    } else {
+        drawHighway(ImVec2(avail.x, hwH));
+    }
     avail = ImGui::GetContentRegionAvail();
     const float infoW = std::clamp(avail.x * 0.34f, 300.f * s, 440.f * s);
     drawPitchRoll(ImVec2(avail.x - infoW - 8 * s, avail.y));

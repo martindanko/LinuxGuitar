@@ -44,7 +44,10 @@
     X(PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC, RenderbufferStorageMultisample) \
     X(PFNGLDELETERENDERBUFFERSPROC, DeleteRenderbuffers)                       \
     X(PFNGLBLITFRAMEBUFFERPROC, BlitFramebuffer)                               \
-    X(PFNGLACTIVETEXTUREPROC, ActiveTexture)
+    X(PFNGLACTIVETEXTUREPROC, ActiveTexture)                                   \
+    X(PFNGLBLENDFUNCSEPARATEPROC, BlendFuncSeparate)                           \
+    X(PFNGLUNIFORM1FVPROC, Uniform1fv)                                         \
+    X(PFNGLUNIFORM3FVPROC, Uniform3fv)
 
 namespace gs::gl {
 

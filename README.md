@@ -100,11 +100,14 @@ Run `guitarstudio --help` for the full list.
 - Chords are recognized by pitch class (chroma); single notes use McLeod pitch detection plus a comparison of harmonic salience
   before and after the onset, so judging still works while other strings keep ringing.
 
-### Phrase trainer and 3D lane
+### Phrase trainer and 3D view
 
-- **Flat / 3D** (next to the time display) switches the note lane. In 3D the frets run left to right with numbers along
-  the near edge, the strings are stacked at the strike line (thinnest on top), and notes come toward you and land on
-  their fret. The view slides to follow the frets coming up. Hit strings shiver and spark, and the streak counter warms up.
+- **Flat / 3D** (next to the time display) switches the note lane. 3D shows a real guitar neck (OpenGL): rosewood
+  fretboard, nickel frets, steel and wound strings, dot inlays and a three-a-side headstock, seen across the neck with the
+  low E nearest you. Notes come toward you as tiles with their fret number and land on their string where the fingertip
+  goes; finger rings on the fretboard show the coming notes (a chord shows its shape), open strings come as bars along the
+  neck, and a hit string lights up. The camera follows the frets coming up and shows the headstock when you play near the
+  nut. The mouse wheel sets how fast the notes come; "Camera..." adjusts the view.
 - **Phrase trainer** loops one phrase and speeds it up: by default it starts at 50%, and every loop that reaches 90% of
   its notes raises the speed by 10% until it reaches 100% (all adjustable). Phrases are the song's section markers; songs
   without them (e.g. text tabs) are split into 4-bar phrases. While it runs, its panel replaces the Next panel.
@@ -229,7 +232,8 @@ src/analysis/  pitch (McLeod), onsets (log spectral flux), chroma, harmonic sali
 src/practice/  transport (sample-accurate, wait mode / loop / speed), scorer, plucked-string synth (reference), metronome
 src/song/      song model and import (gtab / ASCII / MusicXML / MIDI / Guitar Pro 3-7), automatic fingering, chord library
 src/ui/        Dear ImGui user interface
-src/scene/     3D guitar scene (OpenGL 3.3, GLSL, GLM): neck geometry, camera, materials; preview: --neck-preview along|across
+src/scene/     3D guitar scene (OpenGL 3.3, GLSL, GLM): neck and headstock, camera, materials, notes (NoteAnimator,
+               NoteRenderer); the Practice tab's 3D view
 packaging/     desktop entry, app icon (SVG; PNG sizes from scripts/render_icons.sh) and song file types for install.sh
 src/common/    shared helpers, including i18n: source strings are English, each module's I18nZh.cpp holds the Chinese catalog
 tests/         offline tests (no sound card needed): test_common test_fx test_song test_analysis test_practice;

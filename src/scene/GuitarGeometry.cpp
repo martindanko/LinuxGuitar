@@ -100,7 +100,7 @@ Mesh makeFretboard(const GuitarSpec& g) {
 
 Mesh makeNeck(const GuitarSpec& g) {
     Mesh m;
-    const float zA = -g.nutLength - 1.5f, zB = boardEndZ(g);
+    const float zA = headstockFrame(g).origin.z, zB = boardEndZ(g);  // from where the headstock starts
     const int nTheta = 24, nz = 16;
     auto halfW = [&](float z) { return boardHalfWidth(g, std::max(0.f, z)); };
     auto depth = [&](float z) { return lerp(g.neckDepthNut, g.neckDepth12, halfScale(g, z)); };
@@ -209,6 +209,49 @@ Mesh makeUnitDisc(int sides) {
     return m;
 }
 
+Mesh makeUnitRing(int sides, float inner) {
+    Mesh m;
+    for (int i = 0; i <= sides; ++i) {
+        const float a = 2.f * kPi * i / sides, c = std::cos(a), s = std::sin(a);
+        add(m, {c, 0.f, s}, {0, 1, 0}, {1.f, (float)i / sides});
+        add(m, {c * inner, 0.f, s * inner}, {0, 1, 0}, {0.f, (float)i / sides});
+        if (i > 0) {
+            const uint32_t b = (uint32_t)m.vertices.size() - 4;
+            quad(m, b, b + 2, b + 3, b + 1);
+        }
+    }
+    return m;
+}
+
+Mesh makeUnitQuad() {
+    Mesh m;
+    quad(m, add(m, {-1, 0, -1}, {0, 1, 0}, {0, 0}), add(m, {1, 0, -1}, {0, 1, 0}, {1, 0}), add(m, {1, 0, 1}, {0, 1, 0}, {1, 1}),
+         add(m, {-1, 0, 1}, {0, 1, 0}, {0, 1}));
+    return m;
+}
+
+Mesh makeUnitRoundedBox(int segments, float radius) {
+    // A subdivided cube whose points are pulled onto a rounded box: flat faces, rounded edges and corners
+    Mesh m;
+    const float inner = 1.f - radius;
+    const glm::vec3 axes[6][3] = {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}},  {{-1, 0, 0}, {0, 0, 1}, {0, 1, 0}}, {{0, 1, 0}, {0, 0, 1}, {1, 0, 0}},
+                                  {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}}, {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}},  {{0, 0, -1}, {0, 1, 0}, {1, 0, 0}}};
+    for (const auto& f : axes) {
+        const uint32_t base = (uint32_t)m.vertices.size();
+        for (int j = 0; j <= segments; ++j)
+            for (int i = 0; i <= segments; ++i) {
+                const glm::vec3 v = f[0] + f[1] * (-1.f + 2.f * i / segments) + f[2] * (-1.f + 2.f * j / segments);
+                const glm::vec3 c = glm::clamp(v, glm::vec3(-inner), glm::vec3(inner));
+                const glm::vec3 d = v - c;
+                const float len = glm::length(d);
+                const glm::vec3 n = len > 1e-5f ? d / len : f[0];
+                add(m, c + n * radius, n, {(float)i / segments, (float)j / segments});
+            }
+        grid(m, base, segments, segments);
+    }
+    return m;
+}
+
 std::vector<Instance> fretInstances(const GuitarSpec& g) {
     std::vector<Instance> out;
     for (int n = 1; n <= g.frets; ++n) {
@@ -221,19 +264,146 @@ std::vector<Instance> fretInstances(const GuitarSpec& g) {
     return out;
 }
 
+namespace {
+
+// The unit cylinder (along Z, radius 1) stretched from a to b with radius r
+Instance cylinderBetween(const glm::vec3& a, const glm::vec3& b, float r) {
+    const glm::vec3 d = b - a, dn = glm::normalize(d);
+    const glm::vec3 ref = std::fabs(dn.y) > 0.9f ? glm::vec3(1.f, 0.f, 0.f) : glm::vec3(0.f, 1.f, 0.f);
+    const glm::vec3 x = glm::normalize(glm::cross(ref, dn)), y = glm::cross(dn, x);
+    Instance in;
+    in.model = glm::mat4(glm::vec4(x * r, 0.f), glm::vec4(y * r, 0.f), glm::vec4(d, 0.f), glm::vec4(a, 1.f));
+    return in;
+}
+
+// Outline of the headstock paddle (a, s) in cm, corners rounded; the straight edge at a = 0 meets the neck
+std::vector<glm::vec2> headstockOutline() {
+    return {{0.f, -2.2f},   {0.8f, -2.65f}, {1.8f, -3.35f}, {3.f, -4.f},     {4.2f, -4.35f}, {6.f, -4.5f},   {15.5f, -4.55f}, {17.2f, -4.3f},
+            {18.4f, -3.7f}, {19.f, -3.f},   {19.25f, -2.2f}, {19.3f, -1.f},  {19.3f, 1.f},   {19.25f, 2.2f}, {19.f, 3.f},     {18.4f, 3.7f},
+            {17.2f, 4.3f},  {15.5f, 4.55f}, {6.f, 4.5f},     {4.2f, 4.35f},  {3.f, 4.f},     {1.8f, 3.35f},  {0.8f, 2.65f},   {0.f, 2.2f}};
+}
+
+// A flat polygon (convex, in the headstock's frame) given thickness: top at hh = top, bottom at hh = top - thick
+void extrude(Mesh& m, const HeadstockFrame& f, const std::vector<glm::vec2>& pts, float top, float thick) {
+    glm::vec2 c(0.f);
+    for (const glm::vec2& p : pts) c += p;
+    c /= (float)pts.size();
+    for (int side = 0; side < 2; ++side) {  // top and bottom faces: fans from the middle
+        const float hh = side ? top - thick : top;
+        const glm::vec3 n = side ? -f.up : f.up;
+        const uint32_t ci = add(m, f.at(c.x, c.y, hh), n, c);
+        const uint32_t first = (uint32_t)m.vertices.size();
+        for (const glm::vec2& p : pts) add(m, f.at(p.x, p.y, hh), n, p);
+        for (size_t i = 0; i < pts.size(); ++i) tri(m, ci, first + (uint32_t)i, first + (uint32_t)((i + 1) % pts.size()));
+    }
+    for (size_t i = 0; i < pts.size(); ++i) {  // the edge all round
+        const glm::vec2 a = pts[i], b = pts[(i + 1) % pts.size()];
+        glm::vec2 n2 = glm::normalize(glm::vec2(b.y - a.y, a.x - b.x));
+        if (glm::dot(n2, 0.5f * (a + b) - c) < 0.f) n2 = -n2;
+        const glm::vec3 n = f.along * n2.x + f.across * n2.y;
+        quad(m, add(m, f.at(a.x, a.y, top), n, a), add(m, f.at(b.x, b.y, top), n, b), add(m, f.at(b.x, b.y, top - thick), n, b),
+             add(m, f.at(a.x, a.y, top - thick), n, a));
+    }
+}
+
+}  // namespace
+
+HeadstockFrame headstockFrame(const GuitarSpec& g) {
+    const float th = glm::radians(g.headAngleDeg);
+    HeadstockFrame f;
+    f.origin = {0.f, -g.boardThickness, -g.nutLength - 0.3f};  // the neck wood's surface, just behind the nut
+    f.along = {0.f, -std::sin(th), -std::cos(th)};               // tilted back, away from the player's view
+    f.across = {1.f, 0.f, 0.f};
+    f.up = {0.f, std::cos(th), -std::sin(th)};
+    return f;
+}
+
+void tunerPostSpot(int string, float& a, float& s) {
+    const int st = std::clamp(string, 0, 5);
+    const int k = st >= 3 ? st - 3 : 2 - st;  // 0: D or G, nearest the nut
+    a = 4.4f + 3.8f * k;
+    s = (st >= 3 ? -1.f : 1.f) * (1.9f + 0.55f * k);
+}
+
+Mesh makeHeadstock(const GuitarSpec& g) {
+    Mesh m;
+    extrude(m, headstockFrame(g), headstockOutline(), 0.f, g.headThickness);
+    return m;
+}
+
+Mesh makeTrussCover(const GuitarSpec& g) {
+    Mesh m;
+    extrude(m, headstockFrame(g), {{0.3f, -0.7f}, {1.4f, -1.0f}, {2.7f, -0.7f}, {2.7f, 0.7f}, {1.4f, 1.0f}, {0.3f, 0.7f}}, 0.06f, 0.05f);
+    return m;
+}
+
+std::vector<Instance> tunerCylinderInstances(const GuitarSpec& g) {
+    const HeadstockFrame f = headstockFrame(g);
+    std::vector<Instance> out;
+    for (int st = 0; st < 6; ++st) {
+        float a, s;
+        tunerPostSpot(st, a, s);
+        out.push_back(cylinderBetween(f.at(a, s, 0.f), f.at(a, s, g.postHeight), g.postRadius));  // post
+        const float side = s < 0.f ? -1.f : 1.f;
+        out.push_back(cylinderBetween(f.at(a, side * 4.2f, -0.55f), f.at(a, side * 5.7f, -0.55f), 0.12f));  // key shaft
+    }
+    return out;
+}
+
+std::vector<Instance> tunerDiscInstances(const GuitarSpec& g) {
+    const HeadstockFrame f = headstockFrame(g);
+    std::vector<Instance> out;
+    auto disc = [&](const glm::vec3& c, float r) {  // the unit disc laid on the headstock's face
+        Instance in;
+        in.model = glm::mat4(glm::vec4(f.across * r, 0.f), glm::vec4(f.up, 0.f), glm::vec4(f.along * r, 0.f), glm::vec4(c, 1.f));
+        out.push_back(in);
+    };
+    for (int st = 0; st < 6; ++st) {
+        float a, s;
+        tunerPostSpot(st, a, s);
+        disc(f.at(a, s, 0.015f), 0.55f);  // bushing
+    }
+    disc(f.at(2.2f, -0.45f, 0.075f), 0.09f);  // cover screws
+    disc(f.at(2.2f, 0.45f, 0.075f), 0.09f);
+    return out;
+}
+
+std::vector<Instance> tunerKeyInstances(const GuitarSpec& g) {
+    const HeadstockFrame f = headstockFrame(g);
+    std::vector<Instance> out;
+    for (int st = 0; st < 6; ++st) {
+        float a, s;
+        tunerPostSpot(st, a, s);
+        const float side = s < 0.f ? -1.f : 1.f;
+        Instance in;  // a flat oval key standing out from the side
+        in.model = glm::mat4(glm::vec4(f.across * 0.65f, 0.f), glm::vec4(f.up * 0.6f, 0.f), glm::vec4(f.along * 0.17f, 0.f),
+                             glm::vec4(f.at(a, side * 6.3f, -0.55f), 1.f));
+        out.push_back(in);
+    }
+    return out;
+}
+
 std::vector<Instance> stringInstances(const GuitarSpec& g) {
     std::vector<Instance> out;
     const float zEnd = boardEndZ(g) + 2.f;
-    for (int s = 0; s < 6; ++s) {
-        const glm::vec3 a(stringX(g, s, 0.f), stringY(g, s, 0.f), 0.f), b(stringX(g, s, zEnd), stringY(g, s, zEnd), zEnd);
-        const glm::vec3 d = b - a, dn = glm::normalize(d);
-        const glm::vec3 x = glm::normalize(glm::cross(glm::vec3(0.f, 1.f, 0.f), dn)), y = glm::cross(dn, x);
-        const float r = g.gauge[s] * 0.5f;
-        Instance in;
-        in.model = glm::mat4(glm::vec4(x * r, 0.f), glm::vec4(y * r, 0.f), glm::vec4(d, 0.f), glm::vec4(a, 1.f));
-        const float len = glm::length(d);
-        in.params = {isWound(s) ? 1.f : 0.f, isWound(s) ? len * 38.f : 0.f, 0.f, 0.f};  // ~38 windings per cm
+    const HeadstockFrame f = headstockFrame(g);
+    auto add = [&](Instance in, int s, float windings) {
+        in.params = {isWound(s) ? 1.f : 0.f, isWound(s) ? windings : 0.f, (float)s, 0.f};
         out.push_back(in);
+    };
+    for (int s = 0; s < 6; ++s) {  // along the neck
+        const glm::vec3 a(stringX(g, s, 0.f), stringY(g, s, 0.f), 0.f), b(stringX(g, s, zEnd), stringY(g, s, zEnd), zEnd);
+        add(cylinderBetween(a, b, g.gauge[s] * 0.5f), s, glm::length(b - a) * 38.f);  // ~38 windings per cm
+    }
+    for (int s = 0; s < 6; ++s) {  // over the nut to the tuner post, leaving the post on the side facing the middle
+        float pa, ps;
+        tunerPostSpot(s, pa, ps);
+        const glm::vec3 a(stringX(g, s, 0.f), stringY(g, s, 0.f), -g.nutLength);
+        const glm::vec3 b = f.at(pa, ps + (ps < 0.f ? 1.f : -1.f) * g.postRadius, 0.72f);
+        add(cylinderBetween(a, b, g.gauge[s] * 0.5f), s, glm::length(b - a) * 38.f);
+        Instance wrap = cylinderBetween(f.at(pa, ps, 0.5f), f.at(pa, ps, 0.9f), g.postRadius + g.gauge[s] * 0.6f);  // wound round the post
+        wrap.params = {1.f, 0.4f / std::max(0.03f, g.gauge[s]), (float)s, 0.f};
+        out.push_back(wrap);
     }
     return out;
 }

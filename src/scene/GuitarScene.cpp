@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 
 #include "scene/GlFunctions.h"
 
@@ -18,9 +17,10 @@ constexpr int kShadowUnit = 1;  // texture unit for the shadow map (unit 0 belon
 // The GL state the UI renderer relies on, saved before drawing the scene and put back afterwards
 struct SavedState {
     GLint drawFbo = 0, readFbo = 0, program = 0, vao = 0, arrayBuffer = 0, activeTex = 0, tex1 = 0;
+    GLint blendSrcRgb = 0, blendDstRgb = 0, blendSrcA = 0, blendDstA = 0;
     GLint viewport[4] = {0, 0, 0, 0};
     GLfloat clear[4] = {0, 0, 0, 0};
-    GLboolean depth = 0, blend = 0, cull = 0, scissor = 0, polyOffset = 0;
+    GLboolean depth = 0, blend = 0, cull = 0, scissor = 0, polyOffset = 0, depthMask = 1;
     void save() {
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFbo);
         glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFbo);
@@ -31,8 +31,13 @@ struct SavedState {
         gl::ActiveTexture(GL_TEXTURE0 + kShadowUnit);
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex1);
         gl::ActiveTexture((GLenum)activeTex);
+        glGetIntegerv(GL_BLEND_SRC_RGB, &blendSrcRgb);
+        glGetIntegerv(GL_BLEND_DST_RGB, &blendDstRgb);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &blendSrcA);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &blendDstA);
         glGetIntegerv(GL_VIEWPORT, viewport);
         glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
         depth = glIsEnabled(GL_DEPTH_TEST);
         blend = glIsEnabled(GL_BLEND);
         cull = glIsEnabled(GL_CULL_FACE);
@@ -48,8 +53,10 @@ struct SavedState {
         gl::ActiveTexture(GL_TEXTURE0 + kShadowUnit);
         glBindTexture(GL_TEXTURE_2D, (GLuint)tex1);
         gl::ActiveTexture((GLenum)activeTex);
+        gl::BlendFuncSeparate((GLenum)blendSrcRgb, (GLenum)blendDstRgb, (GLenum)blendSrcA, (GLenum)blendDstA);
         glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
         glClearColor(clear[0], clear[1], clear[2], clear[3]);
+        glDepthMask(depthMask);
         auto set = [](GLenum cap, GLboolean on) { on ? glEnable(cap) : glDisable(cap); };
         set(GL_DEPTH_TEST, depth);
         set(GL_BLEND, blend);
@@ -78,12 +85,33 @@ bool GuitarScene::init(std::string& err) {
         return false;
     }
     const Instance one;  // static parts: drawn once, where they were built
-    board_ = upload(makeFretboard(spec_), {one});
-    neck_ = upload(makeNeck(spec_), {one});
-    nut_ = upload(makeNut(spec_), {one});
-    frets_ = upload(makeUnitFret(12, 48), fretInstances(spec_));
-    strings_ = upload(makeUnitCylinder(16), stringInstances(spec_));
-    inlays_ = upload(makeUnitDisc(32), inlayInstances(spec_));
+    board_ = uploadMesh(makeFretboard(spec_), {one});
+    neck_ = uploadMesh(makeNeck(spec_), {one});
+    nut_ = uploadMesh(makeNut(spec_), {one});
+    frets_ = uploadMesh(makeUnitFret(12, 48), fretInstances(spec_));
+    strings_ = uploadMesh(makeUnitCylinder(16), stringInstances(spec_));
+    inlays_ = uploadMesh(makeUnitDisc(32), inlayInstances(spec_));
+    {
+        Instance gloss;  // params.x = 1: the headstock's glossy amber finish
+        gloss.params = {1.f, 0.f, 0.f, 0.f};
+        headstock_ = uploadMesh(makeHeadstock(spec_), {gloss});
+    }
+    {
+        Instance dark;  // the truss rod cover: black plastic
+        dark.color = {0.012f, 0.012f, 0.014f, 1.f};
+        truss_ = uploadMesh(makeTrussCover(spec_), {dark});
+    }
+    tunerCyl_ = uploadMesh(makeUnitCylinder(20), tunerCylinderInstances(spec_));
+    tunerDiscs_ = uploadMesh(makeUnitDisc(32), tunerDiscInstances(spec_));
+    tunerKeys_ = uploadMesh(makeUnitRoundedBox(6, 0.5f), tunerKeyInstances(spec_));
+    {  // the highway: a dark surface beyond the fretboard's treble edge, a little below its face, from the nut on
+        Instance h;
+        const float x0 = 1.f, x1 = 300.f, z0 = -0.5f, z1 = boardEndZ(spec_) + 150.f;  // fades out with distance
+        h.model = glm::scale(glm::translate(glm::mat4(1.f), {0.5f * (x0 + x1), NoteAnimator::kHighwayY - 0.01f, 0.5f * (z0 + z1)}),
+                             {0.5f * (x1 - x0), 1.f, 0.5f * (z1 - z0)});
+        highway_ = uploadMesh(makeUnitQuad(), {h});
+    }
+    noteRenderer_.init();
 
     // Shadow map: a depth texture the light's view is rendered into
     glGenTextures(1, &shadowTex_);
@@ -114,7 +142,9 @@ bool GuitarScene::init(std::string& err) {
 }
 
 void GuitarScene::release() {
-    for (GpuMesh* m : {&board_, &neck_, &nut_, &frets_, &strings_, &inlays_}) destroy(*m);
+    for (GpuMesh* m : {&board_, &neck_, &nut_, &frets_, &strings_, &inlays_, &highway_, &headstock_, &truss_, &tunerCyl_, &tunerDiscs_, &tunerKeys_})
+        destroyMesh(*m);
+    noteRenderer_.release();
     if (shadowFbo_) gl::DeleteFramebuffers(1, &shadowFbo_);
     if (shadowTex_) glDeleteTextures(1, &shadowTex_);
     shadowFbo_ = shadowTex_ = 0;
@@ -123,62 +153,22 @@ void GuitarScene::release() {
     ready_ = false;
 }
 
-GuitarScene::GpuMesh GuitarScene::upload(const Mesh& mesh, const std::vector<Instance>& instances) {
-    GpuMesh g;
-    gl::GenVertexArrays(1, &g.vao);
-    gl::BindVertexArray(g.vao);
-    gl::GenBuffers(1, &g.vbo);
-    gl::BindBuffer(GL_ARRAY_BUFFER, g.vbo);
-    gl::BufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(mesh.vertices.size() * sizeof(Vertex)), mesh.vertices.data(), GL_STATIC_DRAW);
-    gl::EnableVertexAttribArray(0);
-    gl::VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (const void*)offsetof(Vertex, pos));
-    gl::EnableVertexAttribArray(1);
-    gl::VertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (const void*)offsetof(Vertex, normal));
-    gl::EnableVertexAttribArray(2);
-    gl::VertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), (const void*)offsetof(Vertex, uv));
-    gl::GenBuffers(1, &g.ibo);
-    gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.ibo);
-    gl::BufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(mesh.indices.size() * sizeof(uint32_t)), mesh.indices.data(), GL_STATIC_DRAW);
-    gl::GenBuffers(1, &g.inst);
-    gl::BindBuffer(GL_ARRAY_BUFFER, g.inst);
-    gl::BufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(instances.size() * sizeof(Instance)), instances.data(), GL_STATIC_DRAW);
-    for (int c = 0; c < 4; ++c) {  // model matrix, one column per attribute
-        gl::EnableVertexAttribArray(3 + c);
-        gl::VertexAttribPointer(3 + c, 4, GL_FLOAT, GL_FALSE, sizeof(Instance), (const void*)(offsetof(Instance, model) + sizeof(glm::vec4) * c));
-        gl::VertexAttribDivisor(3 + c, 1);
-    }
-    gl::EnableVertexAttribArray(7);
-    gl::VertexAttribPointer(7, 4, GL_FLOAT, GL_FALSE, sizeof(Instance), (const void*)offsetof(Instance, params));
-    gl::VertexAttribDivisor(7, 1);
-    gl::BindVertexArray(0);
-    g.indexCount = (int)mesh.indices.size();
-    g.instanceCount = (int)instances.size();
-    return g;
-}
-
-void GuitarScene::destroy(GpuMesh& m) {
-    if (m.vao) gl::DeleteVertexArrays(1, &m.vao);
-    for (unsigned* b : {&m.vbo, &m.ibo, &m.inst})
-        if (*b) gl::DeleteBuffers(1, b);
-    m = GpuMesh{};
-}
-
-void GuitarScene::draw(const GpuMesh& m) {
-    if (!m.vao || !m.indexCount || !m.instanceCount) return;
-    gl::BindVertexArray(m.vao);
-    gl::DrawElementsInstanced(GL_TRIANGLES, m.indexCount, GL_UNSIGNED_INT, nullptr, m.instanceCount);
-}
-
 void GuitarScene::drawAll(bool lit) {
     auto with = [&](Material mat, const GpuMesh& m) {
         if (lit) materials_.setMaterial(mat);
-        draw(m);
+        drawMesh(m);
     };
     with(Material::Maple, neck_);
+    if (lit) materials_.setMaterial(Material::Maple);
+    drawMesh(headstock_);
     with(Material::Rosewood, board_);
     with(Material::Pearl, inlays_);
     with(Material::Bone, nut_);
+    with(Material::Note, truss_);
     with(Material::FretMetal, frets_);
+    drawMesh(tunerCyl_);
+    drawMesh(tunerDiscs_);
+    drawMesh(tunerKeys_);
     with(Material::String, strings_);
 }
 
@@ -229,7 +219,7 @@ void GuitarScene::releaseTargets() {
 
 // Orthographic view from the light that just covers the neck
 glm::mat4 GuitarScene::lightViewProj(const glm::vec3& toLight) const {
-    const glm::vec3 lo(-4.f, -3.f, -2.f), hi(4.f, 1.f, boardEndZ(spec_) + 3.f);
+    const glm::vec3 lo(-8.f, -8.f, -24.f), hi(8.f, 2.f, boardEndZ(spec_) + 3.f);  // the neck and the headstock
     const glm::vec3 c = 0.5f * (lo + hi);
     const glm::vec3 up = std::fabs(toLight.y) > 0.95f ? glm::vec3(0.f, 0.f, 1.f) : glm::vec3(0.f, 1.f, 0.f);
     const glm::mat4 view = glm::lookAt(c + toLight * 80.f, c, up);
@@ -243,7 +233,7 @@ glm::mat4 GuitarScene::lightViewProj(const glm::vec3& toLight) const {
     return glm::ortho(mn.x, mx.x, mn.y, mx.y, -mx.z - 1.f, -mn.z + 1.f) * view;
 }
 
-unsigned GuitarScene::render(int width, int height) {
+unsigned GuitarScene::render(int width, int height, const NoteFrame* notes) {
     if (!ready_ || width < 8 || height < 8) return 0;
     SavedState saved;
     saved.save();
@@ -253,11 +243,15 @@ unsigned GuitarScene::render(int width, int height) {
     }
     const glm::vec3 toLight = glm::normalize(glm::vec3(-0.45f, 1.f, -0.35f));  // above, from the player's side
     const glm::mat4 lightVP = lightViewProj(toLight);
+    const glm::mat4 view = camera_.view();
+    const glm::mat4 viewProj = camera_.projection((float)width / (float)height) * view;
+    if (notes) noteRenderer_.update(*notes, camera_.position);
     glDisable(GL_BLEND);
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
 
     // 1. Shadow map
     gl::BindFramebuffer(GL_FRAMEBUFFER, shadowFbo_);
@@ -267,6 +261,7 @@ unsigned GuitarScene::render(int width, int height) {
     glPolygonOffset(1.5f, 3.f);
     materials_.beginDepth(lightVP, spec_.boardRadius);
     drawAll(false);
+    if (notes) noteRenderer_.drawShadowCasters();
     glDisable(GL_POLYGON_OFFSET_FILL);
 
     // 2. The image, multisampled
@@ -276,9 +271,18 @@ unsigned GuitarScene::render(int width, int height) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     gl::ActiveTexture(GL_TEXTURE0 + kShadowUnit);
     glBindTexture(GL_TEXTURE_2D, shadowTex_);
-    const glm::mat4 viewProj = camera_.projection((float)width / (float)height) * camera_.view();
     materials_.beginLit(viewProj, lightVP, camera_.position, toLight, kShadowUnit, 1.f / kShadowSize, spec_.boardRadius);
+    static const float kNoGlow[6] = {0, 0, 0, 0, 0, 0};
+    static const glm::vec3 kNoColour[6] = {};
+    materials_.setStringGlow(notes ? notes->stringGlow : kNoGlow, notes ? notes->stringColor : kNoColour);
     drawAll(true);
+    if (notes) {
+        materials_.setMaterial(Material::Highway);
+        drawMesh(highway_);
+        noteRenderer_.drawLit(materials_);
+        const glm::vec3 right(view[0][0], view[1][0], view[2][0]), up(view[0][1], view[1][1], view[2][1]);
+        noteRenderer_.drawGlows(materials_, viewProj, right, up);
+    }
 
     // 3. Resolve into the texture the UI shows
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, msFbo_);
@@ -286,7 +290,18 @@ unsigned GuitarScene::render(int width, int height) {
     gl::BlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
     saved.restore();
+    lastViewProj_ = viewProj;
+    lastW_ = width;
+    lastH_ = height;
     return resolveTex_;
+}
+
+bool GuitarScene::projectToImage(const glm::vec3& world, glm::vec2& px) const {
+    if (lastW_ <= 0) return false;
+    const glm::vec4 c = lastViewProj_ * glm::vec4(world, 1.f);
+    if (c.w <= 1e-4f) return false;
+    px = {(c.x / c.w * 0.5f + 0.5f) * (float)lastW_, (0.5f - c.y / c.w * 0.5f) * (float)lastH_};
+    return true;
 }
 
 }  // namespace gs::scene

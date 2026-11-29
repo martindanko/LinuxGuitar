@@ -18,6 +18,11 @@ glm::mat4 GuitarCamera::projection(float aspect) const {
     return glm::perspective(glm::radians(std::clamp(fovDeg, 5.f, 150.f)), std::max(0.01f, aspect), nearPlane, farPlane);
 }
 
+void GuitarCamera::frame(const glm::vec3& target, float span, float aspect) {
+    const float halfAcross = std::atan(std::tan(glm::radians(std::clamp(fovDeg, 5.f, 150.f)) * 0.5f) * std::max(0.1f, aspect));
+    position = target - forward() * (0.5f * span / std::tan(halfAcross));
+}
+
 GuitarCamera GuitarCamera::alongNeck() {
     GuitarCamera c;
     c.position = {0.f, 3.5f, -2.f};  // just behind the nut, which stays out of the picture

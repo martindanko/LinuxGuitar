@@ -28,7 +28,6 @@ struct AppOptions {
     int tab = -1;
     bool autoplay = false;
     int phrase = 0;         // > 0: start the phrase trainer on this phrase (1-based) after opening
-    int neckPreview = 0;    // 3D guitar scene preview in place of the note lane: 1 along the neck, 2 across it
     float dpiScale = 1.f;  // UI scale suggested by the screen DPI
 };
 
@@ -81,7 +80,10 @@ private:
     void drawTimeline(float h);
     void drawHighway(ImVec2 size);
     void drawHighway3D(ImVec2 size);  // Lane3DView.cpp
-    void drawNeckPreview(ImVec2 size);  // NeckPreview.cpp: the OpenGL guitar scene, with camera controls
+    bool drawNeck3D(ImVec2 size);  // Neck3DView.cpp: the OpenGL guitar scene; false if it cannot run (draw the simple view)
+    void drawLaneHud(ImDrawList* dl, ImVec2 p, ImVec2 q);  // section, streak, count-in, banner over a 3D view
+    void spawnSparks(ImVec2 at, ImU32 col, int count, int seed);
+    void drawSparks(ImDrawList* dl, float dt);
     void drawLaneBanner(ImDrawList* dl, ImVec2 p, ImVec2 q);
     void drawPhraseTrainerMenu();
     void drawTrainerPanel(ImVec2 size);
@@ -200,10 +202,13 @@ private:
     const SongTimeline* laneTl_ = nullptr;
     float laneFocus_ = 0;             // 3D camera: point along the neck it centres on (mm from the nut, smoothed)
     float laneSpan_ = 230;            // 3D camera: length of neck it frames (mm, smoothed)
-    // OpenGL guitar scene (preview)
+    // OpenGL guitar scene (the 3D view)
     std::unique_ptr<scene::GuitarScene> neckScene_;
     std::string neckError_;
     bool neckCamOpen_ = false;
+    bool neckFollow_ = true;          // the camera follows the frets coming up
+    float glFocus_ = 9.f, glSpan_ = 21.f;  // what it frames along the neck (cm, smoothed)
+    const SongTimeline* glTl_ = nullptr;   // song the framing was set for
 
     // Strum trainer
     enum class StrumView { Timeline, Results, LineUp };
