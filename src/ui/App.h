@@ -29,7 +29,7 @@ struct AppOptions {
     float dpiScale = 1.f;  // UI scale suggested by the screen DPI
 };
 
-enum class Tab { Rack = 0, Practice, Tuner, Looper, Settings, Count };
+enum class Tab { Rack = 0, Practice, Tuner, Looper, Settings, Strum, Count };
 
 // Registers the Chinese catalog for UI strings (ui/I18nZh.cpp)
 void registerUiTranslations();
@@ -79,6 +79,10 @@ private:
     void drawTuner();
     void drawLooper();
     void drawSettings();
+    void drawStrum();
+    void drawStrumTimeline(ImVec2 size, double heard);
+    void drawStrumResults();
+    void drawStrumLineUp(double heard);
     void drawToasts();
     void drawWelcome();
 
@@ -99,6 +103,13 @@ private:
     void toast(const std::string& msg, bool error = false);
     void syncPractice();
     void autoGainStep();
+    void beginStrum(bool lineUp);
+    void stopStrum();
+    void stepStrum();     // every frame: collect strums, score, finish
+    void strumKeys();
+    void setLineUp(float ms);  // saves the timing correction, keeping the old value to revert to
+    bool strumActive() const { return strumId_ != 0; }
+    double strumHeard();  // seconds since the run's first click, as the player hears it (negative before it)
     float songBpm() const;
     int nextEventIndex() const;
     // Song position the player hears right now: the transport runs ahead of the speakers/headphones by the output
@@ -145,6 +156,19 @@ private:
     char libFilter_[64] = {0};
     bool loopSetMode_ = false;
     double loopDragStart_ = -1;
+
+    // Strum trainer
+    enum class StrumView { Timeline, Results, LineUp };
+    StrumView strumView_ = StrumView::Timeline;
+    strum::Run strumRun_;
+    strum::Summary strumResult_;
+    strum::OnsetFilter strumFilter_;
+    SpscRing<uint64_t> strumOnsets_{1024};  // analysis thread -> UI (engine frames)
+    uint32_t strumId_ = 0;                  // click track run, 0 = not running
+    bool strumLineUp_ = false;              // the run is a "line up timing" measurement
+    std::vector<double> lineUpStrums_;
+    int lineUpState_ = 0;                   // 0 ready, 1 measured, 2 too few strums
+    float lineUpMs_ = 0;
 
     // Meters
     float inPeakHold_ = -120, outPeakHold_ = -120;

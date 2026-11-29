@@ -66,7 +66,7 @@ void usage() {
         "  --demo                demo: a simulated player plays the current song (use with --simulate)\n"
         "  --device hw:X,Y       ALSA device to use (default hw:PCH,0)\n"
         "  --preset NAME         load a preset at startup\n"
-        "  --tab 0..4            initial page (0 effects, 1 practice, 2 tuner, 3 looper, 4 settings)\n"
+        "  --tab 0..5            initial page (0 effects, 1 practice, 2 tuner, 3 looper, 4 settings, 5 strum)\n"
         "  --play                start playing right after opening\n"
         "  --screenshot FILE.png render, save a screenshot and exit (for testing)\n"
         "  --wait SECONDS        how long to run before the screenshot (default 3)\n"

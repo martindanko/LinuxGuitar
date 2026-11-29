@@ -42,7 +42,10 @@ bool App::init() {
     library_.loadScores(dataDir() + "/scores.tsv");
     library_.scan(builtinSongDir(), userSongDir());
     if (!opt_.simulate) PulseBridge::cleanupStale();  // test instances (no sound card) never touch PulseAudio
-    analyzer_.setFrameCallback([this](const AnalysisFrame& f) { practice_.onAnalysisFrame(f); });
+    analyzer_.setFrameCallback([this](const AnalysisFrame& f) {
+        practice_.onAnalysisFrame(f);
+        if (f.onset) strumOnsets_.push(f.onsetFrame);
+    });
 
     scanPresets();
     bool restored = !opt_.preset.empty() && loadPresetNamed(opt_.preset);
@@ -98,6 +101,7 @@ void App::shutdown() {
         for (double t : engine_.xrunTimes()) std::printf(" %.2f", t);
         std::printf("\n");
     }
+    stopStrum();
     practice_.stop();
     engine_.stop();          // release the sound card -> PulseAudio resumes
     engine_.pulse().stop();  // restore system audio routing
@@ -149,6 +153,7 @@ void App::startAudio() {
 }
 
 void App::restartAudio() {
+    stopStrum();
     practice_.stop();
     engine_.stop();
     startAudio();
@@ -280,7 +285,7 @@ void App::syncPractice() {
     engine_.masterDb = settings_.masterDb;
     engine_.guitarDb = settings_.guitarDb;
     engine_.systemAudioDb = settings_.systemAudioDb;
-    engine_.guitarMute = tab_ == Tab::Tuner && settings_.tunerMute;
+    engine_.guitarMute = (tab_ == Tab::Tuner && settings_.tunerMute) || (tab_ == Tab::Strum && settings_.strumMute);
     globalBpm().store(song_ && pa.state() != TransportState::Stopped ? (float)(songBpm() * settings_.speed) : settings_.freeBpm);
 }
 
@@ -577,6 +582,15 @@ void App::handleShortcuts() {
         }
     }
     if (io.WantTextInput) return;
+    for (int k = 0; k < (int)Tab::Count; ++k)
+        if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_F1 + k), false)) tab_ = (Tab)k;
+    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false))
+        fileDlg_.open(FileDialog::Song, tr("Import song"), kSongPatterns, homeDir());
+    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V, false)) pasteSong();
+    if (tab_ == Tab::Strum) {  // the song transport's keys don't apply here
+        strumKeys();
+        return;
+    }
     PracticeAudio& pa = practice_.audio();
     auto tl = practice_.timeline();
     if (ImGui::IsKeyPressed(ImGuiKey_Space, false) && tl) {
@@ -605,11 +619,6 @@ void App::handleShortcuts() {
         b = std::clamp(b, 0, (int)tl->barTimes.size() - 1);
         practice_.seek(tl->barTimes[b]);
     }
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false))
-        fileDlg_.open(FileDialog::Song, tr("Import song"), kSongPatterns, homeDir());
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V, false)) pasteSong();
-    for (int k = 0; k < (int)Tab::Count; ++k)
-        if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_F1 + k), false)) tab_ = (Tab)k;
 }
 
 void App::frame() {
@@ -637,7 +646,8 @@ void App::frame() {
     }
     if (autoPlayAt_ > 0 && ImGui::GetTime() >= autoPlayAt_) {
         autoPlayAt_ = -1;
-        practice_.play();
+        if (opt_.autoplay && tab_ == Tab::Strum) beginStrum(false);
+        else practice_.play();
     }
     if (practice_.takeFinished()) {
         auto ps = practice_.passes();
@@ -650,6 +660,7 @@ void App::frame() {
     autoGainStep();
     if (analyzer_.levelDb() > analyzer_.noiseDb() + 15.f && analyzer_.levelDb() > -70.f) signalSeenAt_ = ImGui::GetTime();
     handleShortcuts();
+    stepStrum();
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->WorkPos);
@@ -681,6 +692,7 @@ void App::frame() {
         case Tab::Tuner: drawTuner(); break;
         case Tab::Looper: drawLooper(); break;
         case Tab::Settings: drawSettings(); break;
+        case Tab::Strum: drawStrum(); break;
         default: break;
     }
     ImGui::EndChild();
@@ -842,7 +854,7 @@ void App::drawNav(float w) {
         const char* name;
     };
     static const Item items[] = {{Tab::Rack, "Effects"}, {Tab::Practice, "Practice"}, {Tab::Tuner, "Tuner"},
-                                 {Tab::Looper, "Looper"}, {Tab::Settings, "Settings"}};
+                                 {Tab::Looper, "Looper"}, {Tab::Settings, "Settings"}, {Tab::Strum, "Strum"}};
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::Dummy(ImVec2(0, 8 * s));
     for (const auto& it : items) {
