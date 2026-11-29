@@ -10,6 +10,7 @@
 
 #include "analysis/Analyzer.h"
 #include "audio/Engine.h"
+#include "practice/PhraseTrainer.h"
 #include "practice/Practice.h"
 #include "song/Song.h"
 #include "ui/FileDialog.h"
@@ -26,6 +27,8 @@ struct AppOptions {
     std::string preset;     // preset name to load at startup
     int tab = -1;
     bool autoplay = false;
+    int phrase = 0;         // > 0: start the phrase trainer on this phrase (1-based) after opening
+    int neckPreview = 0;    // 3D guitar scene preview in place of the note lane: 1 along the neck, 2 across it
     float dpiScale = 1.f;  // UI scale suggested by the screen DPI
 };
 
@@ -33,6 +36,10 @@ enum class Tab { Rack = 0, Practice, Tuner, Looper, Settings, Strum, Count };
 
 // Registers the Chinese catalog for UI strings (ui/I18nZh.cpp)
 void registerUiTranslations();
+
+namespace scene {
+class GuitarScene;
+}
 
 class App {
 public:
@@ -73,6 +80,11 @@ private:
     void drawMetronomeOptions(float width);  // metronome volume, count-in and ending beats (practice popup + Settings)
     void drawTimeline(float h);
     void drawHighway(ImVec2 size);
+    void drawHighway3D(ImVec2 size);  // Lane3DView.cpp
+    void drawNeckPreview(ImVec2 size);  // NeckPreview.cpp: the OpenGL guitar scene, with camera controls
+    void drawLaneBanner(ImDrawList* dl, ImVec2 p, ImVec2 q);
+    void drawPhraseTrainerMenu();
+    void drawTrainerPanel(ImVec2 size);
     void drawPitchRoll(ImVec2 size);
     void drawInfoPanel(ImVec2 size);
     void drawSummaryPopup();
@@ -102,6 +114,12 @@ private:
     void handleShortcuts();
     void toast(const std::string& msg, bool error = false);
     void syncPractice();
+    void refreshPhrases();  // rebuilds the phrase list when the timeline changes
+    void startTrainer(int phrase);
+    void stopTrainer();
+    void stepTrainer();     // every frame: score finished loops and change the speed
+    void laneBanner(const std::string& text, ImU32 col);
+    std::string phraseLabel(int i) const;
     void autoGainStep();
     void beginStrum(bool lineUp);
     void stopStrum();
@@ -156,6 +174,36 @@ private:
     char libFilter_[64] = {0};
     bool loopSetMode_ = false;
     double loopDragStart_ = -1;
+
+    // Phrases and the phrase trainer
+    std::vector<phrase::Phrase> phrases_;
+    const SongTimeline* phrasesTl_ = nullptr;
+    const Song* phrasesSong_ = nullptr;
+    std::vector<int> phraseBest_;     // best per phrase (saved)
+    std::vector<int> lastPhraseAcc_;  // per phrase, the pass in the summary popup
+    bool trainerOn_ = false;
+    int phrasePick_ = 0;              // phrase selected in the trainer menu
+    phrase::Trainer trainer_;
+    int trainerLastPass_ = 0;         // passes up to this number are already scored
+    float trainerPrevSpeed_ = 1.f;    // speed to restore when the trainer stops
+    std::string bannerText_;
+    ImU32 bannerCol_ = 0;
+    double bannerAt_ = -10;
+    // 3D lane
+    struct Spark {
+        ImVec2 pos, vel;
+        float life;
+        ImU32 col;
+    };
+    std::vector<Spark> sparks_;
+    std::vector<Judge> laneJudged_;   // per event, the judgment already shown (sparks fire on a change)
+    const SongTimeline* laneTl_ = nullptr;
+    float laneFocus_ = 0;             // 3D camera: point along the neck it centres on (mm from the nut, smoothed)
+    float laneSpan_ = 230;            // 3D camera: length of neck it frames (mm, smoothed)
+    // OpenGL guitar scene (preview)
+    std::unique_ptr<scene::GuitarScene> neckScene_;
+    std::string neckError_;
+    bool neckCamOpen_ = false;
 
     // Strum trainer
     enum class StrumView { Timeline, Results, LineUp };

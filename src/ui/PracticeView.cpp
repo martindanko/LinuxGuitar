@@ -288,6 +288,7 @@ void App::drawTransport() {
         ImGui::SameLine();
         ImGui::TextDisabled(tr("%s / %s   bar %d"), fmtTime(pos / std::max(0.1f, settings_.speed)).c_str(),
                             fmtTime(tl->length / std::max(0.1f, settings_.speed)).c_str(), tl->barAt(pos) + 1);
+        drawPhraseTrainerMenu();
     }
 }
 
@@ -329,6 +330,15 @@ void App::drawTimeline(float h) {
                           IM_COL32(24, 26, 30, 220));  // keeps the note markers from running through the text
         dl->AddText(ImVec2(x + 2 * s, p.y + 1), P.accent2, name.c_str());
         dl->PopClipRect();
+    }
+    // Best score per phrase: a coloured line along the bottom; the trainer's phrase is outlined
+    refreshPhrases();
+    for (size_t k = 0; k < phrases_.size(); ++k) {
+        const int best = k < phraseBest_.size() ? phraseBest_[k] : -1;
+        const float x0 = X(phrases_[k].start) + 1, x1 = X(phrases_[k].end) - 1;
+        if (best >= 0)
+            dl->AddRectFilled(ImVec2(x0, p.y + h - 3 * s), ImVec2(x1, p.y + h), best >= 90 ? P.green : best >= 70 ? P.yellow : P.red, 1.5f * s);
+        if (trainerOn_ && (int)k == trainer_.phrase()) dl->AddRect(ImVec2(x0, p.y), ImVec2(x1, p.y + h), P.accent, 3 * s, 0, 1.5f * s);
     }
     const float px = X(heardPos_);
     dl->AddRectFilled(ImVec2(px - 1.5f * s, p.y - 2 * s), ImVec2(px + 1.5f * s, p.y + h + 2 * s), P.accent);
@@ -530,6 +540,7 @@ void App::drawHighway(ImVec2 size) {
         }
         dl->AddText(boldFont(), ImGui::GetFontSize() * 1.1f, ImVec2(nowX + 24 * s, p.y + 6 * s), P.purple, hint.c_str());
     }
+    drawLaneBanner(dl, p, q);
     dl->PopClipRect();
     // Mouse wheel zoom
     if (hovered) {
@@ -804,6 +815,45 @@ void App::drawSummaryPopup() {
         ImGui::Text(tr("Hit %d / %d    perfect %d  good %d  OK %d  wrong %d  missed %d    best combo %d"), st.hits(), st.judged,
                     st.perfect, st.good, st.ok, st.wrong, st.miss, st.maxCombo);
         ImGui::TextDisabled(tr("Speed %.0f%%%s"), lastSummary_.speed * 100.f, lastSummary_.wait ? tr("  · wait mode") : "");
+        if (lastPhraseAcc_.size() > 1 && lastPhraseAcc_.size() == phrases_.size()) {
+            ImGui::Separator();
+            SectionTitle(tr("By phrase"));
+            const int weak = phrase::weakest(lastPhraseAcc_);
+            const float labW = 150 * s, pctW = 48 * s;
+            const float barW = ImGui::GetContentRegionAvail().x - labW - pctW - 16 * s;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            for (int k = 0; k < (int)lastPhraseAcc_.size(); ++k) {
+                const int a = lastPhraseAcc_[k];
+                const ImU32 c = a < 0 ? P.textDim : a >= 90 ? P.green : a >= 70 ? P.yellow : P.red;
+                const ImVec2 r = ImGui::GetCursorScreenPos();
+                const float fh = ImGui::GetFontSize();
+                std::string lab = phraseLabel(k);
+                dl->PushClipRect(r, ImVec2(r.x + labW - 6 * s, r.y + fh + 4 * s), true);
+                dl->AddText(r, k == weak ? P.red : P.text, lab.c_str());
+                dl->PopClipRect();
+                const ImVec2 b0(r.x + labW, r.y + fh * 0.2f), b1(r.x + labW + barW, r.y + fh * 0.85f);
+                dl->AddRectFilled(b0, b1, P.panel2, 3 * s);
+                if (a > 0) dl->AddRectFilled(b0, ImVec2(b0.x + barW * a / 100.f, b1.y), c, 3 * s);
+                char pb[16];
+                if (a >= 0) std::snprintf(pb, sizeof pb, "%d%%", a);
+                else std::snprintf(pb, sizeof pb, "-");
+                dl->AddText(ImVec2(r.x + labW + barW + 10 * s, r.y), c, pb);
+                ImGui::Dummy(ImVec2(labW + barW + pctW, fh + 4 * s));
+            }
+            if (weak >= 0 && lastPhraseAcc_[weak] < 100) {
+                char wb[160];
+                std::snprintf(wb, sizeof wb, tr("Practise \"%s\" in the phrase trainer"), phraseLabel(weak).c_str());
+                ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(200, 128, 40, 255));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(220, 145, 55, 255));
+                ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(20, 20, 22, 255));
+                const bool go = ImGui::Button(wb);
+                ImGui::PopStyleColor(3);
+                if (go) {
+                    startTrainer(weak);
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+        }
         ImGui::Separator();
         SectionTitle(tr("Tips"));
         ImGui::PushTextWrapPos(0.f);
@@ -881,13 +931,17 @@ void App::drawPractice() {
     drawTransport();
     drawTimeline(24 * s);
     ImVec2 avail = ImGui::GetContentRegionAvail();
-    const float hwH = std::max(200.f * s, avail.y * 0.52f);
-    drawHighway(ImVec2(avail.x, hwH));
+    const bool deep = settings_.lane3d || opt_.neckPreview > 0;
+    const float hwH = std::max(200.f * s, avail.y * (deep ? 0.64f : 0.52f));  // the 3D neck needs room
+    if (opt_.neckPreview > 0) drawNeckPreview(ImVec2(avail.x, hwH));
+    else if (settings_.lane3d) drawHighway3D(ImVec2(avail.x, hwH));
+    else drawHighway(ImVec2(avail.x, hwH));
     avail = ImGui::GetContentRegionAvail();
     const float infoW = std::clamp(avail.x * 0.34f, 300.f * s, 440.f * s);
     drawPitchRoll(ImVec2(avail.x - infoW - 8 * s, avail.y));
     ImGui::SameLine(0, 8 * s);
-    drawInfoPanel(ImVec2(infoW, avail.y));
+    if (trainerOn_) drawTrainerPanel(ImVec2(infoW, avail.y));
+    else drawInfoPanel(ImVec2(infoW, avail.y));
     ImGui::EndChild();
 }
 

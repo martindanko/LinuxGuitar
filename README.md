@@ -60,7 +60,7 @@ The program is optimized for this computer's CPU, so build it on each computer r
 Running from the source tree without installing (for development):
 
 ```bash
-./run.sh                       # first run downloads Dear ImGui and builds, then starts build/guitarstudio
+./run.sh                       # first run downloads Dear ImGui and GLM and builds, then starts build/guitarstudio
 ./run.sh my_song.gp5           # import a song and start practicing right away
 ```
 
@@ -99,6 +99,17 @@ Run `guitarstudio --help` for the full list.
   "Volume / judging..." on the Practice page and in Settings → Practice.
 - Chords are recognized by pitch class (chroma); single notes use McLeod pitch detection plus a comparison of harmonic salience
   before and after the onset, so judging still works while other strings keep ringing.
+
+### Phrase trainer and 3D lane
+
+- **Flat / 3D** (next to the time display) switches the note lane. In 3D the frets run left to right with numbers along
+  the near edge, the strings are stacked at the strike line (thinnest on top), and notes come toward you and land on
+  their fret. The view slides to follow the frets coming up. Hit strings shiver and spark, and the streak counter warms up.
+- **Phrase trainer** loops one phrase and speeds it up: by default it starts at 50%, and every loop that reaches 90% of
+  its notes raises the speed by 10% until it reaches 100% (all adjustable). Phrases are the song's section markers; songs
+  without them (e.g. text tabs) are split into 4-bar phrases. While it runs, its panel replaces the Next panel.
+- The end-of-song summary shows each phrase's accuracy, with a button to practise the weakest one. Full-speed runs
+  (without wait mode) set each phrase's best score, shown as a coloured line under the overview bar.
 
 ### Strum trainer
 
@@ -218,6 +229,7 @@ src/analysis/  pitch (McLeod), onsets (log spectral flux), chroma, harmonic sali
 src/practice/  transport (sample-accurate, wait mode / loop / speed), scorer, plucked-string synth (reference), metronome
 src/song/      song model and import (gtab / ASCII / MusicXML / MIDI / Guitar Pro 3-7), automatic fingering, chord library
 src/ui/        Dear ImGui user interface
+src/scene/     3D guitar scene (OpenGL 3.3, GLSL, GLM): neck geometry, camera, materials; preview: --neck-preview along|across
 packaging/     desktop entry, app icon (SVG; PNG sizes from scripts/render_icons.sh) and song file types for install.sh
 src/common/    shared helpers, including i18n: source strings are English, each module's I18nZh.cpp holds the Chinese catalog
 tests/         offline tests (no sound card needed): test_common test_fx test_song test_analysis test_practice;
@@ -234,5 +246,5 @@ registers its Chinese catalog at startup (`src/*/I18nZh.cpp`). Song data uses `E
 All catalogs share one table keyed by the English text, so one English string must always have the same Chinese translation;
 conflicts are reported on stderr at startup.
 
-License: MIT. Third party: [Dear ImGui](https://github.com/ocornut/imgui) (MIT). The built-in songs are public-domain
+License: MIT. Third party: [Dear ImGui](https://github.com/ocornut/imgui) (MIT), [GLM](https://github.com/g-truc/glm) (MIT). The built-in songs are public-domain
 traditional melodies or original exercises.

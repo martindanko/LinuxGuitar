@@ -12,6 +12,7 @@
 
 #include "common/I18n.h"
 #include "fx/Preset.h"
+#include "scene/GuitarScene.h"
 #include "ui/Theme.h"
 #include "ui/Widgets.h"
 
@@ -40,6 +41,7 @@ bool App::init() {
     if (!loadFonts()) toast(tr("No CJK font (Noto Sans CJK) found; Chinese text may show as boxes"), true);
 
     library_.loadScores(dataDir() + "/scores.tsv");
+    library_.loadPhraseScores(dataDir() + "/phrase_scores.tsv");
     library_.scan(builtinSongDir(), userSongDir());
     if (!opt_.simulate) PulseBridge::cleanupStale();  // test instances (no sound card) never touch PulseAudio
     analyzer_.setFrameCallback([this](const AnalysisFrame& f) {
@@ -78,7 +80,7 @@ bool App::init() {
     if (!opt_.song.empty()) importSong(opt_.song);
     else if (!last.empty() && fileExists(last)) openSong(last, false);
     else if (!library_.entries().empty()) openSong(library_.entries()[0].path, false);
-    if (opt_.autoplay) autoPlayAt_ = ImGui::GetTime() + 0.8;
+    if (opt_.autoplay || opt_.phrase > 0) autoPlayAt_ = ImGui::GetTime() + 0.8;
     welcomeShown_ = !firstRun || opt_.simulate;
     inited_ = true;
     return true;
@@ -88,10 +90,14 @@ void App::shutdown() {
     if (!inited_) return;
     inited_ = false;
     settings_.tab = (int)tab_;
+    if (trainerOn_) settings_.speed = trainerPrevSpeed_;  // the trainer's speed is not the user's practice speed
     settings_.save(configDir() + "/settings.ini");
     writeFile(configDir() + "/last_chain.preset",
               presetToText(engine_.currentPreset(curPreset_.empty() ? "Last settings" : curPreset_)));  // English; shown with tr()
     library_.saveScores(dataDir() + "/scores.tsv");
+    library_.savePhraseScores(dataDir() + "/phrase_scores.tsv");
+    if (neckScene_) neckScene_->release();  // while the GL context is still current
+    neckScene_.reset();
     const EngineStatus st = engine_.status();
     std::printf("[Guitar Studio] %s: round trip %.2f ms (prefill %d frames), %d xruns, CPU peak %.0f%%, %s\n",
                 st.simulated ? "no sound card" : st.device.c_str(), engine_.roundTripMs(), engine_.prefillFrames(),
@@ -646,15 +652,26 @@ void App::frame() {
     }
     if (autoPlayAt_ > 0 && ImGui::GetTime() >= autoPlayAt_) {
         autoPlayAt_ = -1;
-        if (opt_.autoplay && tab_ == Tab::Strum) beginStrum(false);
+        if (opt_.phrase > 0) startTrainer(opt_.phrase - 1);
+        else if (opt_.autoplay && tab_ == Tab::Strum) beginStrum(false);
         else practice_.play();
     }
+    refreshPhrases();
+    stepTrainer();
     if (practice_.takeFinished()) {
         auto ps = practice_.passes();
         if (!ps.empty()) {
             lastSummary_ = ps.back();
             showSummary_ = true;
             library_.recordScore(songPath_, lastSummary_.stats.score());
+            // Per phrase; full-speed passes (without wait mode) also count toward each phrase's best
+            practice_.snapshot(results_, stats_);
+            auto tl = practice_.timeline();
+            lastPhraseAcc_ = tl ? phrase::accuracy(*tl, phrases_, results_) : std::vector<int>{};
+            if (lastSummary_.speed >= 0.999f && !lastSummary_.wait && !lastPhraseAcc_.empty()) {
+                library_.recordPhrases(songPath_, lastPhraseAcc_);
+                phraseBest_ = library_.phraseBest(songPath_, phrases_.size());
+            }
         }
     }
     autoGainStep();

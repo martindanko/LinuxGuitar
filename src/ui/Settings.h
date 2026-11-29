@@ -43,6 +43,9 @@ struct Settings {
     float zoom = 1.f;
     float freeBpm = 80.f;
     int beatsPerBar = 4;
+    bool lane3d = false;                // Practice highway: 3D lane instead of the flat view
+    // Phrase trainer
+    int phraseStart = 50, phraseTarget = 100, phraseStep = 10, phraseGoal = 90, phraseClean = 1;
     // Tuner
     float a4 = 440.f;
     bool tunerMute = true;
