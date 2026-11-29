@@ -62,7 +62,7 @@ sudo apt install build-essential cmake git libasound2-dev libpulse-dev libdbus-1
 `cmake --install build --prefix 目录` 安装 (install.sh 就是这么做的).
 
 命令行选项: `--simulate` (无声卡模式), `--demo` (演示: 模拟一个玩家自动弹), `--device hw:X,Y`,
-`--tab 0..4`, `--play`, `--preset 名称`, `--lang en|zh` (界面语言), `--scale 1.5` (界面大小). 运行 `guitarstudio --help` 查看全部.
+`--tab 0..5`, `--play`, `--preset 名称`, `--lang en|zh` (界面语言), `--scale 1.5` (界面大小). 运行 `guitarstudio --help` 查看全部.
 
 ## 3. 新手三步
 

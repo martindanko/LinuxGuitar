@@ -38,6 +38,7 @@ struct Settings {
     int endBeats = 2;                   // beats after the last note before the run ends
     float tolerance = 1.f;
     float latencyOffsetMs = 0.f;
+    float latencyPrevMs = 0.f;          // value before the last "line up timing" save, to revert to
     bool autoStart = true;
     float zoom = 1.f;
     float freeBpm = 80.f;
@@ -46,6 +47,11 @@ struct Settings {
     float a4 = 440.f;
     bool tunerMute = true;
     int tuning = 0;  // 0 standard, 1 half step down, 2 drop D
+    // Strum
+    int strumPattern = 2;
+    int strumTempo[4] = {72, 72, 72, 72};  // per pattern
+    int strumBest[4] = {0, 0, 0, 0};       // best tempo with a clean run, 0 = none yet
+    bool strumMute = true;                 // mute the guitar (for interfaces with direct monitoring)
     // Interface
     static constexpr float kDefaultUiScale = 1.5f;
     int language = 0;                   // 0 English, 1 Chinese

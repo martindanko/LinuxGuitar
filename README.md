@@ -68,7 +68,7 @@ Manual build: `scripts/fetch_deps.sh && cmake -S . -B build && cmake --build bui
 `cmake --install build --prefix DIR` installs it (install.sh does that).
 
 Command-line options: `--simulate` (no-sound-card mode), `--demo` (a simulated player plays the song), `--device hw:X,Y`,
-`--tab 0..4`, `--play`, `--preset NAME`, `--lang en|zh` (UI language), `--scale 1.5` (UI size).
+`--tab 0..5`, `--play`, `--preset NAME`, `--lang en|zh` (UI language), `--scale 1.5` (UI size).
 Run `guitarstudio --help` for the full list.
 
 ## 3. Three steps for beginners
@@ -99,6 +99,13 @@ Run `guitarstudio --help` for the full list.
   "Volume / judging..." on the Practice page and in Settings → Practice.
 - Chords are recognized by pitch class (chroma); single notes use McLeod pitch detection plus a comparison of harmonic salience
   before and after the onset, so judging still works while other strings keep ringing.
+
+### Strum trainer
+
+The Strum page (F6) trains strumming timing. Pick a pattern and tempo and press **Space**: four clicks count you in, then
+eight bars scroll towards the white line, with a dot where each strum really landed. A clean run raises the tempo, a rough
+one lowers it. Only timing is scored; strum direction cannot be heard and extra strums in the gaps are ignored.
+"Line up timing" measures your setup's delay from 16 strums (it sets the same latency calibration as Settings → Practice).
 
 ### Importing songs
 
@@ -177,7 +184,7 @@ it is cleaned up on the next start).
 | ← → | Previous / next bar |
 | ↑ ↓ | Speed ±5% |
 | L / W / M / R | Loop / wait mode / metronome / reference |
-| F1–F5 | Effects / Practice / Tuner / Looper / Settings |
+| F1–F6 | Effects / Practice / Tuner / Looper / Settings / Strum |
 | Ctrl+O / Ctrl+V | Import song / paste tab |
 | Ctrl + / Ctrl − / Ctrl 0 / Ctrl+wheel | Zoom the UI in / out / back to the default 150% (also − / + buttons in the bottom-left corner; Settings → Interface has 100–200% presets) |
 
