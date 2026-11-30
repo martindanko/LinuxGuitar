@@ -150,6 +150,11 @@ ImU32 lerpColor(ImU32 a, ImU32 b, float t) {
                                                  x.w + (y.w - x.w) * t));
 }
 
+const char* pitchClassName(int midi) {
+    static const char* kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    return midi >= 0 && midi <= 127 ? kNames[midi % 12] : "";
+}
+
 ImU32 stringColor(int s) {
     static const ImU32 c[6] = {
         IM_COL32(0xFD, 0xE0, 0x47, 255),  // string 1 (e) yellow #FDE047

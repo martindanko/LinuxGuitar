@@ -22,6 +22,7 @@ struct NoteEvent {
     bool next = false;     // the next note to play: outlined
     bool waiting = false;  // wait mode is holding for it
     bool dead = false;     // muted ("x")
+    int midi = -1;         // its pitch, for the note name (-1: none)
 };
 
 struct BeatMark {
@@ -51,6 +52,7 @@ struct NoteLabel {
     float height = 0;       // tile height (cm), to size the text
     float alpha = 1;
     int fret = 0;
+    int midi = -1;
     bool dead = false;
     bool outline = false;
 };

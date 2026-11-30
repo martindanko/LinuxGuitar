@@ -46,7 +46,7 @@ std::vector<Field> fields(Settings& s) {
         B("reserveDevice", s.reserveDevice), B("systemAudio", s.systemAudio), F("systemAudioDb", s.systemAudioDb),
         S("inputSource", s.inputSource), I("boost", s.boost), F("captureDb", s.captureDb), B("applyHwGain", s.applyHwGain),
         I("inputChannel", s.inputChannel), F("inputGainDb", s.inputGainDb), I("outputTarget", s.outputTarget), S("outputDevice", s.outputDevice), F("masterDb", s.masterDb),
-        F("guitarDb", s.guitarDb), F("speed", s.speed), B("waitMode", s.waitMode), B("metronome", s.metronome),
+        F("guitarDb", s.guitarDb), F("speed", s.speed), B("waitMode", s.waitMode), B("noteNames", s.noteNames), B("metronome", s.metronome),
         F("metronomeVol", s.metronomeVol), B("reference", s.reference), F("referenceVol", s.referenceVol),
         B("countIn", s.countIn), I("countInBeats", s.countInBeats), I("endBeats", s.endBeats), F("tolerance", s.tolerance), F("latencyOffsetMs", s.latencyOffsetMs), F("latencyPrevMs", s.latencyPrevMs),
         B("autoStart", s.autoStart), F("zoom", s.zoom), F("freeBpm", s.freeBpm), I("beatsPerBar", s.beatsPerBar),

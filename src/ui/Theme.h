@@ -22,6 +22,7 @@ float S();               // current UI scale (relative to an 18 px font)
 ImU32 withAlpha(ImU32 c, float a);
 ImU32 lerpColor(ImU32 a, ImU32 b, float t);
 // String identity, the one place that defines it for the whole app. s: 0 = string 1 (high e) ... 5 = string 6 (low E).
+const char* pitchClassName(int midi);  // "C", "F#"...; "" if out of range
 ImU32 stringColor(int s);          // E red, A orange, D purple, G green, B blue, e yellow
 const char* stringLabel(int s);    // "E" "A" "D" "G" "B" "e"
 inline int stringRow(int s) { return 5 - s; }  // display row, top to bottom: low E on top, high e at the bottom

@@ -29,6 +29,7 @@ struct Settings {
     // Practice
     float speed = 1.f;
     bool waitMode = false;
+    bool noteNames = true;  // note names (C, F#...) on the tiles beside the fret number
     bool metronome = true;
     float metronomeVol = 0.45f;
     bool reference = true;

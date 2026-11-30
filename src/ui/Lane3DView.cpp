@@ -508,7 +508,7 @@ void App::drawHighway3D(ImVec2 size) {
                 dl->AddPolyline(pts, 28, withAlpha(sc, 0.35f + 0.65f * near), ImDrawFlags_Closed, (1.5f + 1.5f * near) * s);
                 if (i == nextEv && holding) {
                     circlePts(c, eX, eS, 5.2f + 1.2f * wpulse, pts, 28);
-                    dl->AddPolyline(pts, 28, withAlpha(P.purple, 0.5f + 0.4f * wpulse), ImDrawFlags_Closed, 3 * s);
+                    dl->AddPolyline(pts, 28, withAlpha(P.cyan, 0.5f + 0.4f * wpulse), ImDrawFlags_Closed, 3 * s);
                 }
             } else {  // just played: a flash that grows and fades
                 const float a = 1.f + until / 0.3f;
@@ -604,13 +604,14 @@ void App::drawHighway3D(ImVec2 size) {
                     dl->AddQuadFilled(P2(X - bw * 0.15f, sC, 0.3f), P2(X + bw * 0.15f, sC, 0.3f), P2(X + bw * 0.15f, s1, 0.3f),
                                       P2(X - bw * 0.15f, s1, 0.3f), withAlpha(col, 0.38f * alpha));
             }
-            char lab[8];
+            char lab[12];
             if (n.flags & NF_Dead) std::snprintf(lab, sizeof lab, "x");
+            else if (settings_.noteNames) std::snprintf(lab, sizeof lab, "%d %s", n.fret, pitchClassName(n.midi));
             else std::snprintf(lab, sizeof lab, "%d", n.fret);
-            if (i == nextEv && holding) {  // wait mode: a purple halo around the tile it is waiting for
+            if (i == nextEv && holding) {  // wait mode: a cyan halo around the tile it is waiting for
                 const float g = 1.5f + 1.f * wpulse, sf = sC - 1.6f;
                 dl->AddQuadFilled(P2(X - bw * 0.5f - g, sf, 0.6f - g), P2(X + bw * 0.5f + g, sf, 0.6f - g), P2(X + bw * 0.5f + g, sf, 7.f + g),
-                                  P2(X - bw * 0.5f - g, sf, 7.f + g), withAlpha(P.purple, 0.35f + 0.3f * wpulse));
+                                  P2(X - bw * 0.5f - g, sf, 7.f + g), withAlpha(P.cyan, 0.35f + 0.3f * wpulse));
             }
             block(X - bw * 0.5f, X + bw * 0.5f, sC, 3.2f, 0.6f, 7.f, col, alpha, i == nextEv, glow, lab, &topY);
             sumX += P2(X, sC, 4.f).x;
@@ -745,7 +746,7 @@ void App::drawLaneHud(ImDrawList* dl, ImVec2 p, ImVec2 q) {
         dl->AddText(boldFont(), fs, ImVec2(p.x + W * 0.5f - ts.x * 0.5f, p.y + H * 0.25f - ts.y * 0.5f), withAlpha(P.yellow, 0.85f), b);
     } else if (pa.holding()) {
         const char* t = tr("Waiting for you...");
-        dl->AddText(boldFont(), fsBase * 1.1f, ImVec2(p.x + W * 0.5f - TextWidth(t) * 0.55f, p.y + 10 * s), P.purple, t);
+        dl->AddText(boldFont(), fsBase * 1.1f, ImVec2(p.x + W * 0.5f - TextWidth(t) * 0.55f, p.y + 10 * s), P.cyan, t);
     }
     drawLaneBanner(dl, p, q);
 }

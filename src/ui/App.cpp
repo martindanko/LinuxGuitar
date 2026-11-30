@@ -612,6 +612,7 @@ void App::handleShortcuts() {
     }
     if ((ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_Home, false)) && tl) practice_.stop();
     if (ImGui::IsKeyPressed(ImGuiKey_W, false)) settings_.waitMode = !settings_.waitMode;
+    if (ImGui::IsKeyPressed(ImGuiKey_N, false)) settings_.noteNames = !settings_.noteNames;
     if (ImGui::IsKeyPressed(ImGuiKey_M, false)) settings_.metronome = !settings_.metronome;
     if (ImGui::IsKeyPressed(ImGuiKey_R, false)) settings_.reference = !settings_.reference;
     if (ImGui::IsKeyPressed(ImGuiKey_L, false) && tl) {

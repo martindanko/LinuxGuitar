@@ -191,6 +191,10 @@ private:
     bool stage_ = false;       // the practice view fills the window (PracticeView.cpp: drawStage)
     bool windowFull_ = false;  // the window itself is fullscreen
     void drawStage();
+    void drawNextCard(ImVec2 p, ImVec2 q);  // full view: the floating "next note / chord" card
+    int cardEv_ = -1;        // the event the card shows
+    double cardAt_ = -10;    // when it changed (for the slide-in)
+    int cardFlash_ = 0;      // how the one before went: 1 hit, -1 missed
     void drawPracticeView(ImVec2 size);  // the 3D (or 2D) note view with its fullscreen button
     int phrasePick_ = 0;              // phrase selected in the trainer menu
     phrase::Trainer trainer_;

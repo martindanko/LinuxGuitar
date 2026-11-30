@@ -159,11 +159,12 @@ void NoteAnimator::build(const GuitarSpec& g, const NoteStyle& style, const std:
         lab.height = half.y * 2.f;
         lab.alpha = alpha;
         lab.fret = n.fret;
+        lab.midi = n.midi;
         lab.dead = n.dead;
         lab.outline = n.next && n.state == NoteState::Pending;
         out.labels.push_back(lab);
 
-        // Glow as it arrives; purple while wait mode holds for it; a burst when played
+        // Glow as it arrives; cyan while wait mode holds for it; a burst when played
         if (n.state == NoteState::Pending && t >= 0 && t < 0.35f)
             out.glows.push_back(glowAt(c, kTileHeight * 1.8f + 0.6f * (1.f - t / 0.35f), col, 0.30f * (1.f - t / 0.35f)));
         if (n.waiting)

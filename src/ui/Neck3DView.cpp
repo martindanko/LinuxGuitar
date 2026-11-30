@@ -56,7 +56,7 @@ bool App::drawNeck3D(ImVec2 size) {
     neckScene_->setStringColors(style.stringColor);  // the app's one string colour mapping
     style.hitColor = linear(P.green);
     style.wrongColor = linear(P.red);
-    style.waitColor = linear(P.purple);
+    style.waitColor = linear(P.cyan);
     style.beatColor = linear(P.accent);
     style.clock = (float)ImGui::GetTime();
     if (tl && (pa.state() == TransportState::Playing || pa.state() == TransportState::CountIn)) {  // beat pulse
@@ -99,6 +99,7 @@ bool App::drawNeck3D(ImVec2 size) {
                 ne.next = i == nextEv;
                 ne.waiting = holding && i == nextEv;
                 ne.dead = (n.flags & NF_Dead) != 0;
+                ne.midi = n.midi;
                 notes.push_back(ne);
                 if (n.fret > 0 && n.fret <= g.frets && until > -0.1f) {
                     mn = std::min(mn, n.fret);
@@ -198,7 +199,17 @@ bool App::drawNeck3D(ImVec2 size) {
         else std::snprintf(t, sizeof t, "%d", lab.fret);
         const float fs = std::min(hpx * 0.8f, fsBase * 1.4f);
         const ImVec2 ts = boldFont()->CalcTextSizeA(fs, FLT_MAX, 0, t);
-        dl->AddText(boldFont(), fs, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), IM_COL32(18, 18, 20, (int)(255 * lab.alpha)), t);
+        const char* nn = settings_.noteNames && !lab.dead ? pitchClassName(lab.midi) : "";
+        const ImU32 ink = IM_COL32(18, 18, 20, (int)(255 * lab.alpha));
+        if (*nn) {  // "3 G": the fret number, then the note's name a little smaller
+            const float fs2 = fs * 0.85f;
+            const ImVec2 ns = ImGui::GetFont()->CalcTextSizeA(fs2, FLT_MAX, 0, nn);
+            const float gap = fs * 0.22f, x0 = c.x - (ts.x + gap + ns.x) * 0.5f;
+            dl->AddText(boldFont(), fs, ImVec2(x0, c.y - ts.y * 0.5f), ink, t);
+            dl->AddText(ImGui::GetFont(), fs2, ImVec2(x0 + ts.x + gap, c.y - ns.y * 0.5f + fs * 0.06f), IM_COL32(18, 18, 20, (int)(200 * lab.alpha)), nn);
+        } else {
+            dl->AddText(boldFont(), fs, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), ink, t);
+        }
     }
     // Sparks where a note was judged
     if (tl) {
