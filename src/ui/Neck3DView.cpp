@@ -163,17 +163,20 @@ bool App::drawNeck3D(ImVec2 size) {
         ImVec2 m;
         if (!toScreen(neckScene_->guitarPoint({-scene::boardHalfWidth(g, z) - 0.05f, -g.boardThickness - g.neckDepthNut * 0.95f, z}), m)) continue;
         if (m.x < p.x + 8 * s || m.x > q.x - 8 * s) continue;
-        m.y = std::min(m.y, q.y - fsBase * 1.3f - 6 * s);  // under the neck, or along the bottom edge if that is out of view
-        char lab[16];
-        std::snprintf(lab, sizeof lab, "%d", f);
         const bool h = f < 64 && hot[f];
         const bool dot = f == 3 || f == 5 || f == 7 || f == 9 || f == 12 || f == 15 || f == 17 || f == 19 || f == 21;
-        const float fs = fsBase * (h ? 1.25f : 1.f);
+        const float fs = fsBase * (h ? 2.1f : 1.6f);  // big and bold: the player reads these at a glance
+        m.y = std::min(m.y, q.y - fs - 10 * s);  // under the neck, or along the bottom edge if that is out of view
+        char lab[16];
+        std::snprintf(lab, sizeof lab, "%d", f);
         const ImVec2 ts = boldFont()->CalcTextSizeA(fs, FLT_MAX, 0, lab);
         const ImVec2 at(m.x - ts.x * 0.5f, m.y + 3 * s);
-        for (int k = 0; k < 4; ++k)  // a dark outline, so the number reads over the neck
-            dl->AddText(boldFont(), fs, ImVec2(at.x + (k % 2 ? 1.f : -1.f) * s, at.y + (k / 2 ? 1.f : -1.f) * s), IM_COL32(10, 10, 12, 200), lab);
-        dl->AddText(boldFont(), fs, at, h ? P.accent2 : dot ? P.text : IM_COL32(190, 196, 206, 255), lab);
+        // A dark pill behind each number; the frets coming up get a glowing one in the accent colour
+        const ImVec2 b0(at.x - 7 * s, at.y - 1 * s), b1(at.x + ts.x + 7 * s, at.y + ts.y + 1 * s);
+        if (h) dl->AddRectFilled(ImVec2(b0.x - 4 * s, b0.y - 4 * s), ImVec2(b1.x + 4 * s, b1.y + 4 * s), withAlpha(P.accent, 0.25f), 12 * s);
+        dl->AddRectFilled(b0, b1, IM_COL32(8, 10, 22, h ? 230 : 170), 8 * s);
+        if (h) dl->AddRect(b0, b1, withAlpha(P.accent, 0.9f), 8 * s, 0, 2 * s);
+        dl->AddText(boldFont(), fs, at, h ? P.accent2 : dot ? IM_COL32(255, 255, 255, 255) : IM_COL32(205, 212, 228, 255), lab);
     }
     // Fret numbers on the tiles, and an outline round the next note
     for (const scene::NoteLabel& lab : frame.labels) {
