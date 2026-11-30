@@ -184,7 +184,7 @@ static void notes() {
     o.fret = 0;
     o.timeUntil = 0.5f;
     anim.build(g, st, {o}, {}, f);
-    CHECK(f.boxes.size() == 2 && f.labels.size() == 1 && f.labels[0].fret == 0 && f.stringGlow[0] > 0.f && f.rings.empty());
+    CHECK(f.boxes.size() == 1 && f.labels.size() == 1 && f.labels[0].fret == 0 && f.stringGlow[0] > 0.f && f.rings.empty());
     CHECK(f.labels[0].centre.z < 0.5f * (st.viewZ0 + st.viewZ1));  // its tile sits at the nut end, clear of fretted notes
     NoteStyle nut = st, high = st;
     nut.viewZ0 = 0.5f;  // nut in view: the tile sits between the nut and fret 1, clear of fret-1 notes

@@ -137,8 +137,6 @@ void NoteAnimator::build(const GuitarSpec& g, const NoteStyle& style, const std:
             scale = 1.f + 0.15f * clamp01(-t / 0.3f);
         }
         const glm::vec3 half(kTileDepth * 0.5f * scale, kTileHeight * 0.5f * scale, tileWidth(g, n.fret) * 0.5f * scale);
-        if (open)  // open string: a bar along the neck, with a "0" tile in the middle of it
-            out.boxes.push_back(box({c.x, rest.y + 0.12f, zMid}, {0.11f, 0.11f, 0.5f * (style.viewZ1 - style.viewZ0)}, col, 0.8f * alpha, glow * 0.7f));
         out.boxes.push_back(box(c, half, col, alpha, glow));
 
         NoteLabel lab;

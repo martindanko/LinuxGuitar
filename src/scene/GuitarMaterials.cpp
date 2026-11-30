@@ -218,6 +218,7 @@ void main() {
     col += F * specAmt * specTerm * key * ndl * mix(0.15, 1.0, sh);
     col += F * studio(reflect(-V, N)) * mix(0.12 * specAmt, 0.9, metal);
     if (uMaterial == 6) col += base * vParams.z;  // a little light of its own
+    if (uMaterial == 4) col += vec3(0.55, 0.6, 0.75) * 0.35;  // marker dots glow softly
     if (uMaterial == 3) {                          // a string lit up in its colour
         int s = clamp(int(vParams.z + 0.5), 0, 5);
         col += uStringColor[s] * (0.9 + uStringGlow[s] * 1.2);  // the strings glow: the brightest thing on screen  // always a soft glow, brighter when lit

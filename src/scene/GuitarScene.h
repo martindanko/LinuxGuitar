@@ -22,6 +22,8 @@ public:
     bool ready() const { return ready_; }
 
     GuitarCamera& camera() { return camera_; }
+    // The glowing bar across the strings where open strings are played (the nut, or the left end of the view)
+    void setOpenBar(float z) { openBarZ_ = z; }
     void setStringColors(const glm::vec3 colors[6]) {  // linear RGB, high e .. low E
         for (int i = 0; i < 6; ++i) stringColors_[i] = colors[i];
     }
@@ -47,9 +49,10 @@ private:
     GuitarMaterials materials_;
     NoteRenderer noteRenderer_;
     GpuMesh board_, neck_, nut_, frets_, strings_, inlays_, highway_;
-    GpuMesh headstock_, truss_, tunerCyl_, tunerDiscs_, tunerKeys_, body_, atmosphere_, stringHalo_;
+    GpuMesh headstock_, truss_, tunerCyl_, tunerDiscs_, tunerKeys_, body_, atmosphere_, stringHalo_, openBar_;
     glm::vec3 stringColors_[6] = {};
     glm::mat4 guitarXform_{1.f}, highwayXform_{1.f};
+    float openBarZ_ = 0.8f;
     unsigned shadowFbo_ = 0, shadowTex_ = 0;
     unsigned msFbo_ = 0, msColor_ = 0, msDepth_ = 0, resolveFbo_ = 0, resolveTex_ = 0;
     int targetW_ = 0, targetH_ = 0, samples_ = 0;

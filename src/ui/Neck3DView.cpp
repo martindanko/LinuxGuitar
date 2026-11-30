@@ -138,6 +138,7 @@ bool App::drawNeck3D(ImVec2 size) {
     style.viewZ0 = std::max(0.5f, glFocus_ - glSpan_ * 0.5f);
     style.viewZ1 = glFocus_ + glSpan_ * 0.5f;
 
+    neckScene_->setOpenBar(scene::NoteAnimator::openTileZ(style));  // open notes land on this bar
     static const scene::NoteAnimator animator;
     scene::NoteFrame frame;
     animator.build(g, style, notes, beats, frame);

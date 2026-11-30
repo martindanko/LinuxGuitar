@@ -123,6 +123,7 @@ bool GuitarScene::init(std::string& err) {
         truss_ = uploadMesh(makeTrussCover(spec_), {dark});
     }
     body_ = uploadMesh(makeGhostBody(spec_), {one});
+    openBar_ = uploadMesh(makeUnitRoundedBox(4, 0.5f), {one});
     {  // atmosphere: soft blue and purple light far down the highway
         std::vector<Instance> glow;
         const glm::vec3 col[3] = {{0.35f, 0.18f, 0.75f}, {0.12f, 0.22f, 0.70f}, {0.30f, 0.15f, 0.65f}};
@@ -185,7 +186,7 @@ bool GuitarScene::init(std::string& err) {
 }
 
 void GuitarScene::release() {
-    for (GpuMesh* m : {&board_, &neck_, &nut_, &frets_, &strings_, &inlays_, &highway_, &headstock_, &truss_, &tunerCyl_, &tunerDiscs_, &tunerKeys_, &body_, &atmosphere_, &stringHalo_})
+    for (GpuMesh* m : {&board_, &neck_, &nut_, &frets_, &strings_, &inlays_, &highway_, &headstock_, &truss_, &tunerCyl_, &tunerDiscs_, &tunerKeys_, &body_, &atmosphere_, &stringHalo_, &openBar_})
         destroyMesh(*m);
     noteRenderer_.release();
     if (shadowFbo_) gl::DeleteFramebuffers(1, &shadowFbo_);
@@ -210,7 +211,18 @@ void GuitarScene::drawAll(bool lit) {
     }
     // Only the frets and strings are solid; the rest of the guitar is a faint glass outline (ghost pass). The nut,
     // inlays and headstock hardware are left out so the strings float clean
+    with(Material::Pearl, inlays_);
     with(Material::FretMetal, frets_);
+    if (lit) {  // the open-string bar across the strings
+        const float bh = boardHalfWidth(spec_, openBarZ_);
+        Instance bar;
+        bar.model = glm::scale(glm::translate(glm::mat4(1.f), {0.f, stringY(spec_, 0, openBarZ_) * 0.5f, openBarZ_}), {bh + 0.25f, 0.18f, 0.16f});
+        bar.params = {0.f, 0.f, 1.1f, 0.f};
+        bar.color = {0.75f, 0.85f, 1.f, 1.f};
+        setInstances(openBar_, {bar});
+        materials_.setMaterial(Material::Note);
+        drawMesh(openBar_);
+    }
     with(Material::String, strings_);
 }
 
