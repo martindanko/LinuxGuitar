@@ -45,9 +45,9 @@ static void frets() {
 static void strings() {
     std::printf("== Strings and notes ==\n");
     const GuitarSpec g;
-    CHECK(near(stringX(g, 0, 0.f), g.stringSpreadNut * 0.5f));    // high e on the +X side
-    CHECK(near(stringX(g, 5, 0.f), -g.stringSpreadNut * 0.5f));   // low E on the -X side
-    for (int s = 0; s < 5; ++s) CHECK(stringX(g, s, 10.f) > stringX(g, s + 1, 10.f));
+    CHECK(near(stringX(g, 0, 0.f), -g.stringSpreadNut * 0.5f));   // high e on the near (-X) side: bottom of the view
+    CHECK(near(stringX(g, 5, 0.f), g.stringSpreadNut * 0.5f));    // low E on the far (+X) side: top of the view
+    for (int s = 0; s < 5; ++s) CHECK(stringX(g, s, 10.f) < stringX(g, s + 1, 10.f));
     for (int s = 0; s < 6; ++s) {
         CHECK(stringY(g, s, 0.f) > 0.f);                                  // above the fretboard
         CHECK(stringY(g, s, fretZ(g, 12.f)) > g.fretHeight);              // and above the frets
@@ -57,7 +57,7 @@ static void strings() {
     const glm::vec3 n = getNotePosition(g, 5, 3);  // low E, 3rd fret
     CHECK(n.z > fretZ(g, 2.f) && n.z < fretZ(g, 3.f));
     CHECK(n.z - fretZ(g, 2.f) > fretZ(g, 3.f) - n.z);  // just behind the fret wire
-    CHECK(n.x < 0.f && near(n.x, stringX(g, 5, n.z)));
+    CHECK(n.x > 0.f && near(n.x, stringX(g, 5, n.z)));
     CHECK(n.y > stringY(g, 5, n.z));
     CHECK(getNotePosition(g, 0, 0).z > 0.f && getNotePosition(g, 0, 0).z < fretZ(g, 1.f));
 }
@@ -91,6 +91,7 @@ static void headstock() {
     const GuitarSpec g;
     meshOk(makeHeadstock(g), "headstock");
     meshOk(makeTrussCover(g), "truss cover");
+    meshOk(makeGhostBody(g), "body");
     const HeadstockFrame f = headstockFrame(g);
     CHECK(f.origin.z < -g.nutLength);                                  // starts behind the nut
     CHECK(f.at(10.f, 0.f, 0.f).z < f.origin.z && f.at(10.f, 0.f, 0.f).y < f.origin.y);  // angled back and down
@@ -99,7 +100,7 @@ static void headstock() {
         float a, s;
         tunerPostSpot(st, a, s);
         CHECK(a > 3.f && a < g.headLength - 2.f);
-        CHECK(st >= 3 ? s < 0.f : s > 0.f);  // bass tuners on the low E side
+        CHECK(st >= 3 ? s > 0.f : s < 0.f);  // bass tuners on the low E side
     }
     // Strings fan out from the nut to their posts without crossing: on each side, at every point along the headstock the
     // strings stay in their order across it (until each reaches its post)
@@ -145,18 +146,18 @@ static void notes() {
     anim.build(g, st, {n}, {}, f);
     CHECK(f.boxes.size() == 1 && f.labels.size() == 1 && f.labels[0].fret == 3);
     CHECK(f.rings.size() == 1);   // its finger ring shows ahead of time
-    CHECK(f.glows.empty());       // no glow yet
+    CHECK(f.glows.size() == 1);   // no glow yet (only the vanishing-point glow)
     CHECK(!f.lines.empty());      // lane lines
     n.timeUntil = 0.2f;
     anim.build(g, st, {n}, {}, f);
-    CHECK(f.glows.size() == 1);   // glowing as it arrives
+    CHECK(f.glows.size() == 2);   // glowing as it arrives
     n.timeUntil = NoteAnimator::lookahead(st) + 1.f;  // not here yet
     anim.build(g, st, {n}, {}, f);
     CHECK(f.boxes.empty() && f.labels.empty());
     n.timeUntil = -0.1f;  // played
     n.state = NoteState::Hit;
     anim.build(g, st, {n}, {}, f);
-    CHECK(f.stringGlow[5] > 0.f && f.boxes.size() == 1 && f.glows.size() == 1 && f.rings.size() == 1);
+    CHECK(f.stringGlow[5] > 0.f && f.boxes.size() == 1 && f.glows.size() == 2 && f.rings.size() == 1);
     CHECK(near(glm::vec3(f.boxes[0].color), st.hitColor));
     n.timeUntil = -1.f;  // long gone
     anim.build(g, st, {n}, {}, f);
@@ -171,7 +172,7 @@ static void notes() {
     b.string = 3;
     b.fret = 2;
     anim.build(g, st, {a, b}, {}, f);
-    CHECK(f.labels.size() == 2 && f.labels[0].centre.x < f.labels[1].centre.x);  // A is nearer the player than D
+    CHECK(f.labels.size() == 2 && f.labels[0].centre.x > f.labels[1].centre.x);  // A is farther from the player than D
     // Sustain: a tail behind the tile
     a.duration = 1.f;
     a.timeUntil = 0.5f;

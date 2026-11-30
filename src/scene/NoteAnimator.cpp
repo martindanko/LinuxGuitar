@@ -65,6 +65,22 @@ void NoteAnimator::build(const GuitarSpec& g, const NoteStyle& style, const std:
     const float zMid = 0.5f * (style.viewZ0 + style.viewZ1);
     const float lineZ0 = std::max(0.f, style.viewZ0 - 2.f), lineZ1 = style.viewZ1 + 0.4f * (style.viewZ1 - style.viewZ0);  // from the nut on
 
+    // Neon rails along both sides of the highway
+    {
+        const glm::vec3 rail(0.10f, 0.75f, 0.95f);
+        const float x0 = boardHalfWidth(g, zMid) + 0.1f, x1 = x0 + style.spawnDistance * 1.6f;
+        const float p = style.beatPulse * (style.barBeat ? 1.f : 0.6f);  // rails pulse with the beat, more on a bar
+        for (float zr : {lineZ0, lineZ1}) {
+            out.lines.push_back(strip(x0, x1, zr - 0.09f, zr + 0.09f, glm::mix(rail, glm::vec3(0.8f, 1.f, 1.f), p * 0.6f), 0.75f + 0.25f * p));
+            out.lines.push_back(strip(x0, x1, zr - 0.35f - 0.25f * p, zr + 0.35f + 0.25f * p, rail, 0.16f + 0.22f * p));  // soft halo
+        }
+        // Strike line: where the notes are played, along the high e at the start of the lanes
+        const glm::vec3 strike(1.f, 0.85f, 0.55f);
+        out.lines.push_back(strip(x0 - 0.06f, x0 + 0.06f, lineZ0, lineZ1, strike, 0.8f + 0.2f * p));
+        out.lines.push_back(strip(x0 - 0.3f, x0 + 0.3f, lineZ0, lineZ1, strike, 0.12f + 0.15f * p));
+        // A violet glow where the highway disappears, breathing with the beat
+        out.glows.push_back(glowAt({x1 + 25.f, 3.f, zMid}, 40.f, {0.55f, 0.25f, 1.f}, 0.32f + 0.18f * p));
+    }
     // Lane lines: the fret wires carried on across the highway, fading with distance
     for (int n = 0; n <= g.frets; ++n) {
         const float z = fretZ(g, (float)n);

@@ -53,11 +53,21 @@ bool App::drawNeck3D(ImVec2 size) {
     scene::NoteStyle style;
     style.travelSpeed = 11.f * settings_.zoom;
     for (int i = 0; i < 6; ++i) style.stringColor[i] = linear(stringColor(i));
+    neckScene_->setStringColors(style.stringColor);  // the app's one string colour mapping
     style.hitColor = linear(P.green);
     style.wrongColor = linear(P.red);
     style.waitColor = linear(P.purple);
     style.beatColor = linear(P.accent);
     style.clock = (float)ImGui::GetTime();
+    if (tl && (pa.state() == TransportState::Playing || pa.state() == TransportState::CountIn)) {  // beat pulse
+        auto it = std::upper_bound(tl->beatTimes.begin(), tl->beatTimes.end(), pos);
+        if (it != tl->beatTimes.begin() && it != tl->beatTimes.end()) {
+            const size_t i = (size_t)(it - tl->beatTimes.begin()) - 1;
+            const double len = std::max(0.05, tl->beatTimes[i + 1] - tl->beatTimes[i]);
+            style.beatPulse = std::pow(1.f - (float)std::clamp((pos - tl->beatTimes[i]) / len, 0.0, 1.0), 3.f);
+            style.barBeat = tl->beatAccent[i] != 0;
+        }
+    }
     const float look = scene::NoteAnimator::lookahead(style);
 
     // The notes coming up, in the scene's terms (times in seconds of real time)
@@ -123,7 +133,7 @@ bool App::drawNeck3D(ImVec2 size) {
         const float k = std::min(1.f, dt * 2.5f);
         glFocus_ += (centre - glFocus_) * k;
         glSpan_ += (span - glSpan_) * k;
-        if (neckFollow_ && std::fabs(cam.yawDeg - 90.f) < 30.f) cam.frame({0.3f, 1.6f, glFocus_}, glSpan_, size.x / std::max(1.f, size.y));  // aims a little above the neck
+        if (neckFollow_ && std::fabs(cam.yawDeg - 90.f) < 30.f) cam.frame({0.f, 1.2f, glFocus_}, glSpan_, size.x / std::max(1.f, size.y));  // aims a little above the neck
     }
     style.viewZ0 = std::max(0.5f, glFocus_ - glSpan_ * 0.5f);
     style.viewZ1 = glFocus_ + glSpan_ * 0.5f;
@@ -151,7 +161,7 @@ bool App::drawNeck3D(ImVec2 size) {
     for (int f = 1; f <= g.frets; ++f) {
         const float z = 0.5f * (scene::fretZ(g, f - 1.f) + scene::fretZ(g, (float)f));
         ImVec2 m;
-        if (!toScreen({-scene::boardHalfWidth(g, z) - 0.05f, -g.boardThickness - g.neckDepthNut * 0.95f, z}, m)) continue;
+        if (!toScreen(neckScene_->guitarPoint({-scene::boardHalfWidth(g, z) - 0.05f, -g.boardThickness - g.neckDepthNut * 0.95f, z}), m)) continue;
         if (m.x < p.x + 8 * s || m.x > q.x - 8 * s) continue;
         m.y = std::min(m.y, q.y - fsBase * 1.3f - 6 * s);  // under the neck, or along the bottom edge if that is out of view
         char lab[16];
@@ -168,12 +178,12 @@ bool App::drawNeck3D(ImVec2 size) {
     // Fret numbers on the tiles, and an outline round the next note
     for (const scene::NoteLabel& lab : frame.labels) {
         ImVec2 c, top;
-        if (!toScreen(lab.centre, c) || !toScreen(lab.centre + glm::vec3(0.f, lab.height * 0.5f, 0.f), top)) continue;
+        if (!toScreen(neckScene_->highwayPoint(lab.centre), c) || !toScreen(neckScene_->highwayPoint(lab.centre + glm::vec3(0.f, lab.height * 0.5f, 0.f)), top)) continue;
         const float hpx = 2.f * (c.y - top.y);
         if (lab.outline) {
             ImVec2 pts[4];
             bool ok = true;
-            for (int k = 0; k < 4; ++k) ok = ok && toScreen(lab.face[k], pts[k]);
+            for (int k = 0; k < 4; ++k) ok = ok && toScreen(neckScene_->highwayPoint(lab.face[k]), pts[k]);
             if (ok) dl->AddPolyline(pts, 4, IM_COL32(255, 255, 255, (int)(220 * lab.alpha)), ImDrawFlags_Closed, 1.5f * s);
         }
         if (hpx < 7 * s) continue;
@@ -207,7 +217,7 @@ bool App::drawNeck3D(ImVec2 size) {
                 const glm::vec3 at = n.fret > 0 ? scene::getNotePosition(g, n.string, n.fret)
                                                 : glm::vec3(scene::stringX(g, n.string, zOpen), scene::stringY(g, n.string, zOpen), zOpen);
                 ImVec2 sp;
-                if (toScreen(at, sp)) spawnSparks(sp, hit ? stringColor(n.string) : P.red, hit ? (j == Judge::Perfect ? 16 : 11) : 4, i);
+                if (toScreen(neckScene_->guitarPoint(at), sp)) spawnSparks(sp, hit ? stringColor(n.string) : P.red, hit ? (j == Judge::Perfect ? 16 : 11) : 4, i);
             }
         }
     }

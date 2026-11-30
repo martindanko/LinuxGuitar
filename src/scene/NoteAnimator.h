@@ -38,6 +38,8 @@ struct NoteStyle {
     glm::vec3 hitColor{0.18f, 0.67f, 0.12f}, missColor{0.09f, 0.10f, 0.12f}, wrongColor{0.84f, 0.09f, 0.07f};
     glm::vec3 waitColor{0.40f, 0.19f, 0.87f}, beatColor{0.90f, 0.33f, 0.03f}, laneColor{0.35f, 0.40f, 0.50f};
     float clock = 0;                     // a running clock (seconds) for pulsing
+    float beatPulse = 0;                 // 1 on a beat, fading to 0 before the next (0 when stopped)
+    bool barBeat = false;                // the last beat started a bar
 };
 
 struct NoteLabel {

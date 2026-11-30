@@ -402,17 +402,16 @@ void Fretboard(ImDrawList* dl, ImVec2 pos, ImVec2 size, int firstFret, int lastF
         dl->AddLine(ImVec2(x, y0 - 4.f * s), ImVec2(x, y1 + 4.f * s), nut ? IM_COL32(230, 225, 210, 255) : IM_COL32(170, 170, 175, 255),
                     nut ? 4.f * s : 1.5f);
     }
-    static const char* names[6] = {"e", "B", "G", "D", "A", "E"};
     const float labelSize = std::min(ImGui::GetFontSize(), sh * 1.05f);  // shrink labels when strings are close together
     for (int st = 0; st < 6; ++st) {
-        float y = y0 + st * sh;
+        float y = y0 + stringRow(st) * sh;  // low E on top
         dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), IM_COL32(200, 200, 205, 200), 1.f + st * 0.35f * s);
-        if (labelSize >= 7.f) dl->AddText(nullptr, labelSize, ImVec2(pos.x + 4.f * s, y - labelSize * 0.5f), stringColor(st), names[st]);
+        if (labelSize >= 7.f) dl->AddText(nullptr, labelSize, ImVec2(pos.x + 4.f * s, y - labelSize * 0.5f), stringColor(st), stringLabel(st));
     }
     for (int i = 0; i < n; ++i) {
         const FretMark& m = marks[i];
         if (m.string < 0 || m.string > 5) continue;
-        float y = y0 + m.string * sh;
+        float y = y0 + stringRow(m.string) * sh;
         float x;
         if (m.fret == 0) x = x0 - 10.f * s;
         else if (m.fret < firstFret || m.fret > lastFret) continue;

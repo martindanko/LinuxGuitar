@@ -386,7 +386,7 @@ void App::drawHighway(ImVec2 size) {
     dl->PushClipRect(p, q, true);
     const float topM = 30 * s, botM = 20 * s;
     const float laneH = (size.y - topM - botM) / 6.f;
-    auto laneY = [&](int st) { return p.y + topM + (st + 0.5f) * laneH; };
+    auto laneY = [&](int st) { return p.y + topM + (stringRow(st) + 0.5f) * laneH; };  // low E on top
     const float nowX = p.x + size.x * 0.22f;
     const float pps = 210.f * s * settings_.zoom;  // pixels per second of song time
     PracticeAudio& pa = practice_.audio();
@@ -394,10 +394,9 @@ void App::drawHighway(ImVec2 size) {
     const double t0 = pos - (nowX - p.x) / pps, t1 = pos + (q.x - nowX) / pps;
     auto X = [&](double t) { return nowX + (float)((t - pos) * pps); };
     // Strings
-    static const char* names[6] = {"e", "B", "G", "D", "A", "E"};
     for (int st = 0; st < 6; ++st) {
         float y = laneY(st);
-        if (st % 2 == 0) dl->AddRectFilled(ImVec2(p.x, y - laneH * 0.5f), ImVec2(q.x, y + laneH * 0.5f), IM_COL32(255, 255, 255, 6));
+        if (stringRow(st) % 2 == 0) dl->AddRectFilled(ImVec2(p.x, y - laneH * 0.5f), ImVec2(q.x, y + laneH * 0.5f), IM_COL32(255, 255, 255, 6));
         dl->AddLine(ImVec2(p.x, y), ImVec2(q.x, y), withAlpha(stringColor(st), 0.38f), 1.f + st * 0.4f * s);
     }
     if (!tl) {
@@ -444,7 +443,7 @@ void App::drawHighway(ImVec2 size) {
         const float x = X(e.time);
         const EventResult* r = i < (int)results_.size() ? &results_[i] : nullptr;
         const Judge j = r ? r->judge : Judge::Pending;
-        int topString = 6;
+        int topString = -1;  // the note shown highest (low E is on top)
         for (int k = 0; k < e.noteCount; ++k) {
             const TimelineNote& n = tl->notes[e.firstNote + k];
             const float y = laneY(n.string);
@@ -476,7 +475,7 @@ void App::drawHighway(ImVec2 size) {
             // Technique marks
             const char* tech = (n.flags & NF_Hammer) ? "h" : (n.flags & NF_Pull) ? "p" : (n.flags & NF_Slide) ? "/" : (n.flags & NF_Bend) ? "b" : nullptr;
             if (tech) dl->AddText(ImVec2(a.x - 9 * s, a.y - 6 * s), P.text, tech);
-            topString = std::min(topString, n.string);
+            if (topString < 0 || stringRow(n.string) < stringRow(topString)) topString = n.string;
         }
         // Chord name / strum direction
         if (!e.chordName.empty() || e.strum != Strum::None) {
@@ -487,7 +486,7 @@ void App::drawHighway(ImVec2 size) {
         }
         if (!e.lyric.empty()) dl->AddText(ImVec2(x - 6 * s, q.y - botM - ImGui::GetFontSize() - 2 * s), P.accent2, loc(e.lyric).c_str());
         // Judgement label
-        if (r && j != Judge::Pending && topString < 6) {
+        if (r && j != Judge::Pending && topString >= 0) {
             char b[48];
             if (j == Judge::Miss) std::snprintf(b, sizeof b, "%s", tr("miss"));
             else if (j == Judge::WrongPitch)
@@ -504,7 +503,7 @@ void App::drawHighway(ImVec2 size) {
     // Now line
     dl->AddRectFilled(ImVec2(nowX - 1.5f * s, p.y + topM - 10 * s), ImVec2(nowX + 1.5f * s, q.y - botM + 10 * s), P.accent);
     for (int st = 0; st < 6; ++st) {
-        dl->AddText(ImVec2(p.x + 6 * s, laneY(st) - ImGui::GetFontSize() * 0.5f), stringColor(st), names[st]);
+        dl->AddText(ImVec2(p.x + 6 * s, laneY(st) - ImGui::GetFontSize() * 0.5f), stringColor(st), stringLabel(st));
     }
     // Count-in / waiting hint
     if (pa.state() == TransportState::CountIn) {

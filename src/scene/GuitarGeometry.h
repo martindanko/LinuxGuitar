@@ -78,6 +78,7 @@ HeadstockFrame headstockFrame(const GuitarSpec& g);
 void tunerPostSpot(int string, float& a, float& s);
 Mesh makeHeadstock(const GuitarSpec& g);   // the maple paddle
 Mesh makeTrussCover(const GuitarSpec& g);  // the small plate just behind the nut
+Mesh makeGhostBody(const GuitarSpec& g);   // the body past the neck, for a see-through look
 std::vector<Instance> tunerCylinderInstances(const GuitarSpec& g);  // posts and key shafts (unit cylinder)
 std::vector<Instance> tunerDiscInstances(const GuitarSpec& g);      // post bushings and cover screws (unit disc)
 std::vector<Instance> tunerKeyInstances(const GuitarSpec& g);       // the keys (unit rounded box)

@@ -47,7 +47,7 @@ const float kGauge[6] = {0.25f, 0.33f, 0.43f, 0.66f, 0.91f, 1.17f};  // high e .
 float fretX(float n) { return kScaleLen * (1.f - std::pow(2.f, -n / 12.f)); }  // fret wire n, from the nut
 float boardHalf(float X) { return 21.f + 5.f * std::max(0.f, X) / (kScaleLen * 0.5f); }    // 42 mm at the nut, 52 at fret 12
 float stringHalf(float X) { return 17.5f + 4.5f * std::max(0.f, X) / (kScaleLen * 0.5f); }  // string spread 35 .. 44 mm
-float stringS(int st, float X) { return (2.5f - (float)std::clamp(st, 0, 5)) / 2.5f * stringHalf(X); }  // high e far, low E near
+float stringS(int st, float X) { return ((float)std::clamp(st, 0, 5) - 2.5f) / 2.5f * stringHalf(X); }  // low E far (top), high e near
 float stringH(float X) { return X <= 0 ? 3.4f : 2.4f + 1.6f * X / (kScaleLen * 0.5f); }  // height above the fretboard
 float fingerX(int f) { return fretX(f - 1.f) + 0.7f * (fretX((float)f) - fretX(f - 1.f)); }   // just behind the fret wire
 float colX(int f) { return 0.5f * (fretX(f - 1.f) + fretX((float)f)); }
@@ -655,7 +655,6 @@ void App::drawHighway3D(ImVec2 size) {
         dl->AddText(boldFont(), fs, ImVec2(m.x - ts.x * 0.5f, m.y + 3 * s), hot ? P.accent2 : dot ? P.text : P.textDim, lab);
     }
     {
-        static const char* names[6] = {"e", "B", "G", "D", "A", "E"};
         const float xLab = q.x - 14 * s;
         for (int st = 0; st < 6; ++st) {
             float lo = Xc, hi = Xc + 3000.f;
@@ -664,7 +663,7 @@ void App::drawHighway3D(ImVec2 size) {
                 (P2(mid, stringS(st, mid), stringH(mid)).x < xLab ? lo : hi) = mid;
             }
             const ImVec2 a = P2(lo, stringS(st, lo), stringH(lo));
-            dl->AddText(boldFont(), fsBase * 0.9f, ImVec2(xLab, a.y - fsBase * 0.5f), withAlpha(stringColor(st), 0.95f), names[st]);
+            dl->AddText(boldFont(), fsBase * 0.9f, ImVec2(xLab, a.y - fsBase * 0.5f), withAlpha(stringColor(st), 0.95f), stringLabel(st));
         }
     }
 

@@ -10,7 +10,7 @@
 
 namespace gs::scene {
 
-enum class Material : int { Rosewood = 0, Maple, FretMetal, String, Pearl, Bone, Note, Highway, Line };
+enum class Material : int { Rosewood = 0, Maple, FretMetal, String, Pearl, Bone, Note, Highway, Line, Ghost, StringHalo };
 
 class GuitarMaterials {
 public:
@@ -22,6 +22,7 @@ public:
     void beginLit(const glm::mat4& viewProj, const glm::mat4& lightViewProj, const glm::vec3& camPos, const glm::vec3& lightDir,
                   int shadowUnit, float shadowTexel, float boardRadius);
     void setMaterial(Material m);
+    void setGroup(const glm::mat4& m);  // where the next parts go (in the current pass)
     // Strings that light up in their colour (0 = not at all); during the image pass
     void setStringGlow(const float glow[6], const glm::vec3 colors[6]);
     // Glow sprites: camera-facing, additive
@@ -31,7 +32,8 @@ private:
     unsigned lit_ = 0, depth_ = 0, glow_ = 0;
     int litViewProj_ = -1, litLightViewProj_ = -1, litRadius_ = -1, litMaterial_ = -1, litCamPos_ = -1, litLightDir_ = -1,
         litShadow_ = -1, litTexel_ = -1, litStringGlow_ = -1, litStringColor_ = -1;
-    int depthViewProj_ = -1, depthRadius_ = -1;
+    int depthViewProj_ = -1, depthRadius_ = -1, litGroup_ = -1, depthGroup_ = -1;
+    bool inDepth_ = false;
     int glowViewProj_ = -1, glowRight_ = -1, glowUp_ = -1;
 };
 
