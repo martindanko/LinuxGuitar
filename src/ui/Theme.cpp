@@ -152,11 +152,11 @@ ImU32 lerpColor(ImU32 a, ImU32 b, float t) {
 
 ImU32 stringColor(int s) {
     static const ImU32 c[6] = {
-        IM_COL32(0xA8, 0x55, 0xF7, 255),  // string 1 (e) purple #A855F7
+        IM_COL32(0xFD, 0xE0, 0x47, 255),  // string 1 (e) yellow #FDE047
         IM_COL32(0x3B, 0x82, 0xF6, 255),  // string 2 (B) blue   #3B82F6
         IM_COL32(0x22, 0xC5, 0x5E, 255),  // string 3 (G) green  #22C55E
-        IM_COL32(0xFD, 0xE0, 0x47, 255),  // string 4 (D) yellow #FDE047
-        IM_COL32(0xF5, 0x9E, 0x0B, 255),  // string 5 (A) orange #F59E0B
+        IM_COL32(0xA8, 0x55, 0xF7, 255),  // string 4 (D) purple #A855F7
+        IM_COL32(0xF9, 0x73, 0x16, 255),  // string 5 (A) orange #F97316
         IM_COL32(0xEF, 0x44, 0x44, 255),  // string 6 (E) red    #EF4444
     };
     return (s >= 0 && s < 6) ? c[s] : P.textDim;
