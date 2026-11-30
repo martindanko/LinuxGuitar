@@ -943,8 +943,8 @@ void App::drawPracticeView(ImVec2 size) {
     ImGui::Dummy(ImVec2(0, 0));
 }
 
-// Full view: a floating card with the next note or chord, in the style of the Next panel but game-like: it slides in,
-// a ring counts down to when it is due, it flashes green or red as the last one was judged, and turns cyan while wait
+// Full view: a floating card with the next note or chord, in the style of the Next panel but game-like: it stays put and
+// updates in place; a ring counts down to when it is due, its border flashes green or red as the last one was judged, and turns cyan while wait
 // mode holds for it. A smaller "then" chip shows the one after.
 void App::drawNextCard(ImVec2 p, ImVec2 q) {
     const float s = S();
@@ -970,9 +970,8 @@ void App::drawNextCard(ImVec2 p, ImVec2 q) {
     const bool holding = pa.holding();
     const float until = (float)((e.time - pa.position()) / std::max(0.25f, settings_.speed));
     const float age = (float)(now - cardAt_);
-    const float in = std::clamp(age / 0.25f, 0.f, 1.f), ease = 1.f - (1.f - in) * (1.f - in) * (1.f - in);
     if (until > 4.f && !holding) return;  // nothing coming soon: stay out of the way
-    const float fade = std::clamp((4.f - until) / 1.f, 0.f, 1.f) * ease;
+    const float fade = std::clamp((4.f - until) / 1.f, 0.f, 1.f);
 
     // What to show
     std::string title, sub;
@@ -1025,15 +1024,14 @@ void App::drawNextCard(ImVec2 p, ImVec2 q) {
     // Layout: top-right, under the streak, sliding in from the right
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float W = 340 * s, H = 190 * s;
-    const ImVec2 a(q.x - W - 16 * s + (1.f - ease) * 60 * s, p.y + 78 * s), b(a.x + W, a.y + H);
+    const ImVec2 a(q.x - W - 16 * s, p.y + 78 * s), b(a.x + W, a.y + H);
     auto A = [&](ImU32 c, float k = 1.f) { return withAlpha(c, ((c >> IM_COL32_A_SHIFT) & 0xFF) / 255.f * fade * k); };
     // Border: cyan pulse while waiting, a flash for how the last one went, else the next string's colour
     ImU32 edge = withAlpha(subCol == P.textDim ? P.accent : subCol, 0.8f);
     const float flash = std::clamp(1.f - age / 0.45f, 0.f, 1.f);
     if (holding) edge = withAlpha(P.cyan, 0.6f + 0.4f * (0.5f + 0.5f * std::sin((float)now * 6.f)));
     else if (cardFlash_ && flash > 0.f) edge = cardFlash_ > 0 ? P.green : P.red;
-    const float shake = (cardFlash_ < 0 && flash > 0.f) ? std::sin(age * 60.f) * 5.f * s * flash : 0.f;
-    const ImVec2 a2(a.x + shake, a.y), b2(b.x + shake, b.y);
+    const ImVec2 a2 = a, b2 = b;
     if (cardFlash_ > 0 && flash > 0.f)  // a green burst behind the card
         dl->AddRectFilled(ImVec2(a2.x - 10 * s * flash, a2.y - 10 * s * flash), ImVec2(b2.x + 10 * s * flash, b2.y + 10 * s * flash),
                           A(withAlpha(P.green, 0.35f * flash)), 18 * s);
@@ -1055,9 +1053,8 @@ void App::drawNextCard(ImVec2 p, ImVec2 q) {
     else std::snprintf(cnt, sizeof cnt, "%.1f", std::max(0.f, until));
     const ImVec2 cs = boldFont()->CalcTextSizeA(14 * s, FLT_MAX, 0, cnt);
     dl->AddText(boldFont(), 14 * s, ImVec2(rc.x - cs.x * 0.5f, rc.y - cs.y * 0.5f), A(P.text), cnt);
-    const float pop = 1.f + 0.25f * (1.f - ease);
     const float tx = rc.x + R + 16 * s;
-    dl->AddText(boldFont(), 34 * s * pop, ImVec2(tx, a2.y + 10 * s), A(P.text), title.c_str());
+    dl->AddText(boldFont(), 34 * s, ImVec2(tx, a2.y + 10 * s), A(P.text), title.c_str());
     dl->AddText(ImGui::GetFont(), 16 * s, ImVec2(tx, a2.y + 50 * s), A(subCol), sub.c_str());
     if (!then.empty()) {  // "then" chip, top-right
         char t[48];
