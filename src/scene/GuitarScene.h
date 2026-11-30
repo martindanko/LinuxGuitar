@@ -37,6 +37,8 @@ public:
     // string and runs away from there. These map guitar and highway coordinates into the scene.
     glm::vec3 guitarPoint(const glm::vec3& p) const { return glm::vec3(guitarXform_ * glm::vec4(p, 1.f)); }
     glm::vec3 highwayPoint(const glm::vec3& p) const { return glm::vec3(highwayXform_ * glm::vec4(p, 1.f)); }
+    const glm::mat4& guitarXform() const { return guitarXform_; }
+    const glm::mat4& highwayXform() const { return highwayXform_; }
 
 private:
     void drawAll(bool lit);

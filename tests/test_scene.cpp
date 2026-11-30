@@ -187,14 +187,10 @@ static void notes() {
     CHECK(f.boxes.size() == 1 && f.labels.size() == 1 && f.labels[0].fret == 0 && f.stringGlow[0] > 0.f && f.rings.empty());
     CHECK(f.labels[0].centre.z < 0.5f * (st.viewZ0 + st.viewZ1));  // its tile sits at the nut end, clear of fretted notes
     NoteStyle nut = st, high = st;
-    nut.viewZ0 = 0.5f;  // nut in view: the tile sits between the nut and fret 1, clear of fret-1 notes
+    nut.viewZ0 = 0.5f;  // nut in view: the bar is the nut, the 0 lane just left of it
     high.viewZ0 = 20.f;
-    CHECK(NoteAnimator::openTileZ(nut) > 0.f && NoteAnimator::openTileZ(nut) + 0.6f < fretZ(g, 1.f) * 0.5f + 0.9f);
-    CHECK(NoteAnimator::openTileZ(nut) + NoteAnimator::tileWidth(g, 0) * 0.5f <
-          getNotePosition(g, 1, 1).z - NoteAnimator::tileWidth(g, 1) * 0.5f);
-    CHECK(NoteAnimator::openTileZ(high) > high.viewZ0);  // up the neck: just inside the view's left end
-    nut.viewZ0 = 0.51f;
-    CHECK(std::fabs(NoteAnimator::openTileZ(nut) - 0.8f) < 0.05f);  // no jump as the nut leaves the view
+    CHECK(NoteAnimator::openBarZ(nut) == 0.f && NoteAnimator::openTileZ(nut) < 0.f);
+    CHECK(NoteAnimator::openBarZ(high) > high.viewZ0 && NoteAnimator::openTileZ(high) > high.viewZ0);  // inside the view
     // Beats inside the lookahead become lines; ones beyond it do not
     NoteFrame none;
     anim.build(g, st, {}, {}, none);
