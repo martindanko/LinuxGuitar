@@ -68,6 +68,7 @@ bool App::init() {
     }
 
     startAudio();
+    stage_ = opt_.stage;
     tab_ = (Tab)std::clamp(opt_.tab >= 0 ? opt_.tab : settings_.tab, 0, (int)Tab::Count - 1);
     // A built-in lesson remembered from another location (source tree vs. installed copy) opens from this one
     std::string last = settings_.lastSong;
@@ -588,6 +589,11 @@ void App::handleShortcuts() {
         }
     }
     if (io.WantTextInput) return;
+    if (ImGui::IsKeyPressed(ImGuiKey_F11, false)) windowFull_ = !windowFull_;
+    if (stage_ && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {  // Esc leaves the full view first
+        stage_ = windowFull_ = false;
+        return;
+    }
     for (int k = 0; k < (int)Tab::Count; ++k)
         if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_F1 + k), false)) tab_ = (Tab)k;
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false))
@@ -678,6 +684,11 @@ void App::frame() {
     if (analyzer_.levelDb() > analyzer_.noiseDb() + 15.f && analyzer_.levelDb() > -70.f) signalSeenAt_ = ImGui::GetTime();
     handleShortcuts();
     stepStrum();
+    if (stage_ && tab_ == Tab::Practice) {
+        drawStage();
+        return;
+    }
+    stage_ = false;
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->WorkPos);

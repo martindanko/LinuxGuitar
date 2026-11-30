@@ -915,6 +915,73 @@ void App::drawSummaryPopup() {
 
 // ------------------------------------------------------------------ layout
 
+void App::drawPracticeView(ImVec2 size) {
+    const float s = S();
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    if (settings_.lane3d) {
+        if (!drawNeck3D(size)) drawHighway3D(size);  // simple drawn view if OpenGL can't
+    } else {
+        drawHighway(size);
+    }
+    const ImVec2 after = ImGui::GetCursorScreenPos();
+    // Fullscreen button in the view's top-right corner
+    const char* label = stage_ ? tr("Exit full screen") : tr("Full screen");
+    const ImVec2 bs(TextWidth(label) + 20 * s, 28 * s);
+    ImGui::SetCursorScreenPos(ImVec2(p0.x + size.x - bs.x - 8 * s, p0.y + size.y - bs.y - 8 * s));  // clear of the streak HUD
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.05f, 0.06f, 0.10f, 0.70f));
+    if (ImGui::Button(label, bs)) {
+        stage_ = !stage_;
+        windowFull_ = stage_;
+    }
+    ImGui::PopStyleColor();
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", stage_ ? tr("Back to the full practice page (Esc)") : tr("Fill the screen with the note view (F11: window only)"));
+    ImGui::SetCursorScreenPos(after);
+    ImGui::Dummy(ImVec2(0, 0));
+}
+
+// Full view: only the notes, with a slim bar for play/pause, the score and the way out
+void App::drawStage() {
+    const float s = S();
+    practice_.snapshot(results_, stats_);
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->Pos);
+    ImGui::SetNextWindowSize(vp->Size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8 * s, 0));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImGui::ColorConvertU32ToFloat4(P.bg));
+    ImGui::Begin("##stage", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    const float barH = 44 * s;
+    ImGui::SetCursorPos(ImVec2(10 * s, 4 * s));
+    PracticeAudio& pa = practice_.audio();
+    const TransportState st = pa.state();
+    const bool playing = st == TransportState::Playing || st == TransportState::CountIn;
+    ImGui::BeginDisabled(!practice_.timeline());
+    if (IconButton("##sstop", IconBack, ImVec2(44 * s, 36 * s), false, 0, tr("Back to the start"))) practice_.stop();
+    ImGui::SameLine();
+    if (IconButton("##splay", playing ? IconPause : IconPlay, ImVec2(58 * s, 36 * s), true, playing ? P.yellow : P.green,
+                   playing ? tr("Pause (Space)") : tr("Start (Space)"))) {
+        if (playing) practice_.pause();
+        else practice_.play();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine(0, 16 * s);
+    ImGui::SetCursorPosY(4 * s + (36 * s - ImGui::GetTextLineHeight()) * 0.5f);
+    if (song_) ImGui::TextUnformatted(song_->title.empty() ? baseName(songPath_).c_str() : loc(song_->title).c_str());
+    ImGui::SameLine(0, 20 * s);
+    ImGui::SetCursorPosY(4 * s + (36 * s - ImGui::GetTextLineHeight()) * 0.5f);
+    ImGui::TextDisabled("%s %d%%   %s %.0f%%", tr("Score"), (int)std::lround(stats_.score() * 100.f), tr("Speed"), settings_.speed * 100.f);
+    ImGui::SetCursorPos(ImVec2(0, barH));
+    drawPracticeView(ImVec2(vp->Size.x, vp->Size.y - barH));
+    drawSummaryPopup();
+    drawToasts();
+    ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+}
+
 void App::drawPractice() {
     const float s = S();
     practice_.snapshot(results_, stats_);
@@ -931,11 +998,7 @@ void App::drawPractice() {
     drawTimeline(24 * s);
     ImVec2 avail = ImGui::GetContentRegionAvail();
     const float hwH = std::max(200.f * s, avail.y * (settings_.lane3d ? 0.64f : 0.52f));  // the 3D neck needs room
-    if (settings_.lane3d) {
-        if (!drawNeck3D(ImVec2(avail.x, hwH))) drawHighway3D(ImVec2(avail.x, hwH));  // simple drawn view if OpenGL can't
-    } else {
-        drawHighway(ImVec2(avail.x, hwH));
-    }
+    drawPracticeView(ImVec2(avail.x, hwH));
     avail = ImGui::GetContentRegionAvail();
     const float infoW = std::clamp(avail.x * 0.34f, 300.f * s, 440.f * s);
     drawPitchRoll(ImVec2(avail.x - infoW - 8 * s, avail.y));

@@ -28,6 +28,7 @@ struct AppOptions {
     int tab = -1;
     bool autoplay = false;
     int phrase = 0;         // > 0: start the phrase trainer on this phrase (1-based) after opening
+    bool stage = false;     // start with the practice view filling the window
     float dpiScale = 1.f;  // UI scale suggested by the screen DPI
 };
 
@@ -55,6 +56,9 @@ public:
         return c;
     }
     float uiScale() const { return settings_.uiScale; }
+    // Whether the window should be fullscreen (F11, or the view's fullscreen button); main() applies it
+    bool wantsFullscreen() const { return windowFull_; }
+    void setFullscreen(bool on) { windowFull_ = on; }
     void setUiScale(float scale);
     void setLanguage(int lang);  // 0 English, 1 Chinese
     // main() reports the window state before exiting so it can be restored next time
@@ -184,6 +188,10 @@ private:
     std::vector<int> phraseBest_;     // best per phrase (saved)
     std::vector<int> lastPhraseAcc_;  // per phrase, the pass in the summary popup
     bool trainerOn_ = false;
+    bool stage_ = false;       // the practice view fills the window (PracticeView.cpp: drawStage)
+    bool windowFull_ = false;  // the window itself is fullscreen
+    void drawStage();
+    void drawPracticeView(ImVec2 size);  // the 3D (or 2D) note view with its fullscreen button
     int phrasePick_ = 0;              // phrase selected in the trainer menu
     phrase::Trainer trainer_;
     int trainerLastPass_ = 0;         // passes up to this number are already scored
