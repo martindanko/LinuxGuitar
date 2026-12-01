@@ -62,6 +62,7 @@ in vec4 vColor;
 in vec4 vLightPos;
 uniform int uMaterial;      // 0 rosewood, 1 maple, 2 fret metal, 3 string, 4 pearl, 5 bone, 6 note, 7 highway, 8 line
 uniform float uStringGlow[6];
+uniform float uStringDim[6];
 uniform vec3 uStringColor[6];
 uniform vec3 uCamPos;
 uniform vec3 uLightDir;     // toward the key light
@@ -202,6 +203,7 @@ void main() {
     if (uMaterial == 6) col += base * vParams.z;  // a little light of its own
     if (uMaterial == 3) {                          // a string lit up in its colour
         int s = clamp(int(vParams.z + 0.5), 0, 5);
+        col *= 1.0 - 0.7 * uStringDim[s];  // not part of the next note or chord: dimmed
         col += uStringColor[s] * uStringGlow[s] * 0.9;
     }
     col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);  // ACES-style tone curve
@@ -303,6 +305,7 @@ bool GuitarMaterials::init(std::string& err) {
     litTexel_ = gl::GetUniformLocation(lit_, "uShadowTexel");
     litStringGlow_ = gl::GetUniformLocation(lit_, "uStringGlow");
     litStringColor_ = gl::GetUniformLocation(lit_, "uStringColor");
+    litStringDim_ = gl::GetUniformLocation(lit_, "uStringDim");
     glowViewProj_ = gl::GetUniformLocation(glow_, "uViewProj");
     glowRight_ = gl::GetUniformLocation(glow_, "uCamRight");
     glowUp_ = gl::GetUniformLocation(glow_, "uCamUp");
@@ -338,8 +341,9 @@ void GuitarMaterials::beginLit(const glm::mat4& viewProj, const glm::mat4& light
 
 void GuitarMaterials::setMaterial(Material m) { gl::Uniform1i(litMaterial_, (int)m); }
 
-void GuitarMaterials::setStringGlow(const float glow[6], const glm::vec3 colors[6]) {
+void GuitarMaterials::setStringGlow(const float glow[6], const glm::vec3 colors[6], const float dim[6]) {
     gl::Uniform1fv(litStringGlow_, 6, glow);
+    gl::Uniform1fv(litStringDim_, 6, dim);
     gl::Uniform3fv(litStringColor_, 6, &colors[0].x);
 }
 

@@ -132,6 +132,10 @@ bool App::drawNeck3D(ImVec2 size) {
     static const scene::NoteAnimator animator;
     scene::NoteFrame frame;
     animator.build(g, style, notes, beats, frame);
+    for (int i = 0; i < 6; ++i) {  // ease the dimming so strings fade rather than jump as the notes change
+        stringDim_[i] += (frame.stringDim[i] - stringDim_[i]) * std::min(1.f, dt * 8.f);
+        frame.stringDim[i] = stringDim_[i];
+    }
     const ImVec2 fb = ImGui::GetIO().DisplayFramebufferScale;
     const unsigned tex = neckScene_->render((int)(size.x * fb.x), (int)(size.y * fb.y), &frame);
     if (tex) ImGui::Image((ImTextureID)(uintptr_t)tex, size, ImVec2(0, 1), ImVec2(1, 0));  // GL images are stored bottom-up

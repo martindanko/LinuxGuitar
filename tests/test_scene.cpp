@@ -194,6 +194,17 @@ static void notes() {
     CHECK(NoteAnimator::openTileZ(high) > high.viewZ0);  // up the neck: just inside the view's left end
     nut.viewZ0 = 0.51f;
     CHECK(std::fabs(NoteAnimator::openTileZ(nut) - 0.8f) < 0.05f);  // no jump as the nut leaves the view
+    // Strings the next note doesn't use dim as it comes; none dim when nothing is next
+    NoteEvent d;
+    d.string = 2;
+    d.fret = 2;
+    d.next = true;
+    d.timeUntil = 0.2f;
+    anim.build(g, st, {d}, {}, f);
+    CHECK(f.stringDim[2] == 0.f && f.stringDim[0] > 0.f && f.stringDim[5] > 0.f);
+    d.next = false;
+    anim.build(g, st, {d}, {}, f);
+    CHECK(f.stringDim[0] == 0.f && f.stringDim[5] == 0.f);
     // Beats inside the lookahead become lines; ones beyond it do not
     NoteFrame none;
     anim.build(g, st, {}, {}, none);

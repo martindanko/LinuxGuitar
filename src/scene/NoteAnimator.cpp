@@ -90,6 +90,19 @@ void NoteAnimator::build(const GuitarSpec& g, const NoteStyle& style, const std:
         out.lines.push_back(strip(x - 0.03f, x + 0.03f, lineZ0, lineZ1, b.bar ? style.beatColor : glm::vec3(0.8f), (b.bar ? 0.6f : 0.16f) * fade));
     }
 
+    // Strings the next note or chord doesn't use dim a little as it comes (none between notes)
+    {
+        bool used[6] = {};
+        float near = 0.f;
+        for (const NoteEvent& n : notes)
+            if (n.next && n.string >= 0 && n.string < 6 && !n.dead && (n.waiting || n.timeUntil <= style.ringLead)) {
+                used[n.string] = true;
+                near = n.waiting ? 1.f : std::max(near, std::clamp(1.f - n.timeUntil / style.ringLead, 0.f, 1.f) * 2.f);
+            }
+        near = std::min(near, 1.f);
+        for (int s = 0; s < 6; ++s) out.stringDim[s] = used[s] ? 0.f : style.dimUnused * near;
+    }
+
     for (const NoteEvent& n : notes) {
         if (n.string < 0 || n.string > 5 || n.fret > g.frets) continue;
         const float t = n.timeUntil;

@@ -23,14 +23,15 @@ public:
                   int shadowUnit, float shadowTexel, float boardRadius);
     void setMaterial(Material m);
     // Strings that light up in their colour (0 = not at all); during the image pass
-    void setStringGlow(const float glow[6], const glm::vec3 colors[6]);
+    // and strings dimmed (0 = not at all, 1 = fully)
+    void setStringGlow(const float glow[6], const glm::vec3 colors[6], const float dim[6]);
     // Glow sprites: camera-facing, additive
     void beginGlow(const glm::mat4& viewProj, const glm::vec3& camRight, const glm::vec3& camUp);
 
 private:
     unsigned lit_ = 0, depth_ = 0, glow_ = 0;
     int litViewProj_ = -1, litLightViewProj_ = -1, litRadius_ = -1, litMaterial_ = -1, litCamPos_ = -1, litLightDir_ = -1,
-        litShadow_ = -1, litTexel_ = -1, litStringGlow_ = -1, litStringColor_ = -1;
+        litShadow_ = -1, litTexel_ = -1, litStringGlow_ = -1, litStringColor_ = -1, litStringDim_ = -1;
     int depthViewProj_ = -1, depthRadius_ = -1;
     int glowViewProj_ = -1, glowRight_ = -1, glowUp_ = -1;
 };

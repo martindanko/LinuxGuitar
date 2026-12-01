@@ -188,6 +188,7 @@ private:
     std::vector<int> phraseBest_;     // best per phrase (saved)
     std::vector<int> lastPhraseAcc_;  // per phrase, the pass in the summary popup
     bool trainerOn_ = false;
+    float stringDim_[6] = {};  // 3D view: the strings' dimming, eased (Neck3DView.cpp)
     bool stage_ = false;       // the practice view fills the window (PracticeView.cpp: drawStage)
     bool windowFull_ = false;  // the window itself is fullscreen
     void drawStage();

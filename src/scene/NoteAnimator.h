@@ -34,6 +34,7 @@ struct NoteStyle {
     float travelSpeed = 11.f;            // cm per second toward the player
     float spawnDistance = 28.f;          // cm past the fretboard's treble edge where notes appear
     float ringLead = 1.4f;               // seconds before a note its finger ring shows
+    float dimUnused = 1.0f;              // how much the strings the next note or chord doesn't use dim (0 = not at all)
     float viewZ0 = 0.5f, viewZ1 = 20.f;  // the stretch of neck in view: open-string bars and lines span it
     glm::vec3 stringColor[6] = {};       // linear RGB, high e .. low E
     glm::vec3 hitColor{0.18f, 0.67f, 0.12f}, missColor{0.09f, 0.10f, 0.12f}, wrongColor{0.84f, 0.09f, 0.07f};
@@ -59,6 +60,7 @@ struct NoteFrame {
     std::vector<Instance> glows;  // glow sprites (centre = translation, size = model[0][0])
     std::vector<NoteLabel> labels;
     float stringGlow[6] = {0, 0, 0, 0, 0, 0};
+    float stringDim[6] = {0, 0, 0, 0, 0, 0};  // 0..1: strings the next note or chord doesn't use, dimmed
     glm::vec3 stringColor[6] = {};
 };
 

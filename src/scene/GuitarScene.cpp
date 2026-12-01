@@ -274,7 +274,7 @@ unsigned GuitarScene::render(int width, int height, const NoteFrame* notes) {
     materials_.beginLit(viewProj, lightVP, camera_.position, toLight, kShadowUnit, 1.f / kShadowSize, spec_.boardRadius);
     static const float kNoGlow[6] = {0, 0, 0, 0, 0, 0};
     static const glm::vec3 kNoColour[6] = {};
-    materials_.setStringGlow(notes ? notes->stringGlow : kNoGlow, notes ? notes->stringColor : kNoColour);
+    materials_.setStringGlow(notes ? notes->stringGlow : kNoGlow, notes ? notes->stringColor : kNoColour, notes ? notes->stringDim : kNoGlow);
     drawAll(true);
     if (notes) {
         materials_.setMaterial(Material::Highway);
