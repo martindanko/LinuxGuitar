@@ -33,8 +33,7 @@ struct FretMark {
     ImU32 col;
     const char* label;
 };
-// tabOrder: high e on top and low E at the bottom, as in tab (the app's own views put low E on top)
-void Fretboard(ImDrawList* dl, ImVec2 pos, ImVec2 size, int firstFret, int lastFret, const FretMark* marks, int n, bool tabOrder = false);
+void Fretboard(ImDrawList* dl, ImVec2 pos, ImVec2 size, int firstFret, int lastFret, const FretMark* marks, int n);  // high e on top
 void HelpTip(const char* text);
 // Slider for a 0..1 value, shown as 0-100%
 bool PercentSlider(const char* label, float* v);

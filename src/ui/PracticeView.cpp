@@ -388,7 +388,7 @@ void App::drawHighway(ImVec2 size) {
     dl->PushClipRect(p, q, true);
     const float topM = 30 * s, botM = 20 * s;
     const float laneH = (size.y - topM - botM) / 6.f;
-    auto laneY = [&](int st) { return p.y + topM + (stringRow(st) + 0.5f) * laneH; };  // low E on top
+    auto laneY = [&](int st) { return p.y + topM + (stringRow(st) + 0.5f) * laneH; };  // high e on top
     const float nowX = p.x + size.x * 0.22f;
     const float pps = 210.f * s * settings_.zoom;  // pixels per second of song time
     PracticeAudio& pa = practice_.audio();
@@ -1067,7 +1067,7 @@ void App::drawNextCard(ImVec2 p, ImVec2 q) {
     // Mini fretboard with the fingers (low E on top), like the Next panel
     const int first = maxF <= 7 ? 1 : std::max(1, minF - 1), last = first + 7;
     const ImVec2 fp(a2.x + 12 * s, a2.y + 82 * s);
-    if (fade > 0.05f) Fretboard(dl, fp, ImVec2(W - 44 * s, H - 94 * s), first, last, marks.data(), (int)marks.size(), true);  // tab order, like most tabs and chord charts
+    if (fade > 0.05f) Fretboard(dl, fp, ImVec2(W - 44 * s, H - 94 * s), first, last, marks.data(), (int)marks.size());
 }
 
 // Full view: only the notes, with a slim bar for play/pause, the score and the way out

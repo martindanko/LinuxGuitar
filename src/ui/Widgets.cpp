@@ -375,8 +375,8 @@ void ChordDiagram(ImDrawList* dl, ImVec2 pos, float w, float h, const int f[6], 
     }
 }
 
-void Fretboard(ImDrawList* dl, ImVec2 pos, ImVec2 size, int firstFret, int lastFret, const FretMark* marks, int n, bool tabOrder) {
-    auto row = [&](int st) { return tabOrder ? st : stringRow(st); };
+void Fretboard(ImDrawList* dl, ImVec2 pos, ImVec2 size, int firstFret, int lastFret, const FretMark* marks, int n) {
+    auto row = [](int st) { return stringRow(st); };
     const float s = S();
     const int nf = std::max(1, lastFret - firstFret + 1);
     const float labelW = 22.f * s;
@@ -405,7 +405,7 @@ void Fretboard(ImDrawList* dl, ImVec2 pos, ImVec2 size, int firstFret, int lastF
     }
     const float labelSize = std::min(ImGui::GetFontSize(), sh * 1.05f);  // shrink labels when strings are close together
     for (int st = 0; st < 6; ++st) {
-        float y = y0 + row(st) * sh;  // low E on top (or at the bottom in tab order)
+        float y = y0 + row(st) * sh;  // high e on top
         dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), IM_COL32(200, 200, 205, 200), 1.f + st * 0.35f * s);
         if (labelSize >= 7.f) dl->AddText(nullptr, labelSize, ImVec2(pos.x + 4.f * s, y - labelSize * 0.5f), stringColor(st), stringLabel(st));
     }

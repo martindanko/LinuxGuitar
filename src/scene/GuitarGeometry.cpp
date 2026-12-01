@@ -40,7 +40,7 @@ float boardHalfWidth(const GuitarSpec& g, float z) { return 0.5f * lerp(g.boardW
 float boardDrop(const GuitarSpec& g, float x) { return x * x / (2.f * g.boardRadius); }
 float stringX(const GuitarSpec& g, int string, float z) {
     const float spread = lerp(g.stringSpreadNut, g.stringSpreadBridge, std::max(0.f, z) / g.scaleLength);
-    return ((float)std::clamp(string, 0, 5) - 2.5f) / 5.f * spread;  // low E on the far (+X) side: the top of the view
+    return (2.5f - (float)std::clamp(string, 0, 5)) / 5.f * spread;  // high e on the far (+X) side: the top of the view, low E at the bottom
 }
 float stringY(const GuitarSpec& g, int string, float z) {
     const int s = std::clamp(string, 0, 5);
@@ -322,7 +322,7 @@ void tunerPostSpot(int string, float& a, float& s) {
     const int st = std::clamp(string, 0, 5);
     const int k = st >= 3 ? st - 3 : 2 - st;  // 0: D or G, nearest the nut
     a = 4.4f + 3.8f * k;
-    s = (st >= 3 ? 1.f : -1.f) * (1.9f + 0.55f * k);
+    s = (st >= 3 ? -1.f : 1.f) * (1.9f + 0.55f * k);  // bass tuners on the low E (-X) side
 }
 
 Mesh makeHeadstock(const GuitarSpec& g) {

@@ -25,7 +25,7 @@ ImU32 lerpColor(ImU32 a, ImU32 b, float t);
 const char* pitchClassName(int midi);  // "C", "F#"...; "" if out of range
 ImU32 stringColor(int s);          // E red, A orange, D purple, G green, B blue, e yellow
 const char* stringLabel(int s);    // "E" "A" "D" "G" "B" "e"
-inline int stringRow(int s) { return 5 - s; }  // display row, top to bottom: low E on top, high e at the bottom
+inline int stringRow(int s) { return s; }  // row from the top: high e on top, low E at the bottom (as in tab and the 3D view)
 ImU32 categoryColor(FxCategory c);
 ImU32 judgeColor(Judge j);
 const char* categoryName(FxCategory c);  // English; display through tr()
