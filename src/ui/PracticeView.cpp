@@ -379,14 +379,23 @@ void App::drawTimeline(float h) {
 void App::drawHighway(ImVec2 size) {
     const float s = S();
     auto tl = practice_.timeline();
-    const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::SetNextItemAllowOverlap();  // the full-screen button sits on top of the lane
     ImGui::InvisibleButton("##highway", size);
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 q(p.x + size.x, p.y + size.y);
+    ImVec2 q(p.x + size.x, p.y + size.y);
     dl->AddRectFilled(p, q, IM_COL32(20, 22, 26, 255), 6 * s);
     dl->PushClipRect(p, q, true);
     const float topM = 30 * s, botM = 20 * s;
+    {  // keep the proportions when there is lots of room (full screen): lanes no taller than this, centred
+        const float maxH = topM + botM + 6 * 72 * s;
+        if (size.y > maxH) {
+            p.y += (size.y - maxH) * 0.5f;
+            size.y = maxH;
+            q.y = p.y + size.y;
+        }
+    }
     const float laneH = (size.y - topM - botM) / 6.f;
     auto laneY = [&](int st) { return p.y + topM + (stringRow(st) + 0.5f) * laneH; };  // high e on top
     const float nowX = p.x + size.x * 0.22f;
@@ -929,10 +938,12 @@ void App::drawPracticeView(ImVec2 size) {
     }
     const ImVec2 after = ImGui::GetCursorScreenPos();
     if (stage_ && !settings_.laneBoard) drawNextCard(p0, ImVec2(p0.x + size.x, p0.y + size.y));  // the fretboard view is the card
-    // Fullscreen button in the view's top-right corner
+    // Fullscreen button: bottom-right (clear of the streak) in 3D; top-right in the flat view, where the bottom
+    // holds the lyrics
     const char* label = stage_ ? tr("Exit full screen") : tr("Full screen");
     const ImVec2 bs(TextWidth(label) + 20 * s, 28 * s);
-    ImGui::SetCursorScreenPos(ImVec2(p0.x + size.x - bs.x - 8 * s, p0.y + size.y - bs.y - 8 * s));  // clear of the streak HUD
+    const bool flatView = !settings_.lane3d && !settings_.laneBoard;
+    ImGui::SetCursorScreenPos(ImVec2(p0.x + size.x - bs.x - 8 * s, flatView ? p0.y + 8 * s : p0.y + size.y - bs.y - 8 * s));
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.05f, 0.06f, 0.10f, 0.70f));
     if (ImGui::Button(label, bs)) {
         stage_ = !stage_;
@@ -1023,10 +1034,12 @@ void App::drawNextCard(ImVec2 p, ImVec2 q) {
             }
     }
 
-    // Layout: top-right, under the streak, sliding in from the right
+    // Layout: top-right, under the streak; in the flat view top-left instead, over the notes already played (the
+    // ones to come enter from the right)
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const float W = 340 * s, H = 190 * s;
-    const ImVec2 a(q.x - W - 16 * s, p.y + 78 * s), b(a.x + W, a.y + H);
+    const bool flat = !settings_.lane3d;
+    const float W = flat ? std::min(340 * s, (q.x - p.x) * 0.22f - 28 * s) : 340 * s, H = 190 * s;
+    const ImVec2 a(flat ? p.x + 12 * s : q.x - W - 16 * s, p.y + (flat ? 40 : 78) * s), b(a.x + W, a.y + H);
     auto A = [&](ImU32 c, float k = 1.f) { return withAlpha(c, ((c >> IM_COL32_A_SHIFT) & 0xFF) / 255.f * fade * k); };
     // Border: cyan pulse while waiting, a flash for how the last one went, else the next string's colour
     ImU32 edge = withAlpha(subCol == P.textDim ? P.accent : subCol, 0.8f);

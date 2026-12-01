@@ -32,7 +32,7 @@ struct AppOptions {
     float dpiScale = 1.f;  // UI scale suggested by the screen DPI
 };
 
-enum class Tab { Rack = 0, Practice, Tuner, Looper, Settings, Strum, Count };
+enum class Tab { Rack = 0, Practice, Tuner, Looper, Settings, Strum, Fretboard, Count };
 
 // Registers the Chinese catalog for UI strings (ui/I18nZh.cpp)
 void registerUiTranslations();
@@ -196,7 +196,21 @@ private:
     bool windowFull_ = false;  // the window itself is fullscreen
     void drawStage();
     void drawNextCard(ImVec2 p, ImVec2 q);
-    void drawFretboardView(ImVec2 size);  // FretboardView.cpp: where to play next, on a big front-on fretboard  // full view: the floating "next note / chord" card
+    void drawFretboardView(ImVec2 size);
+    // Fretboard tab (FretboardTab.cpp): what you play, shown on the fretboard
+    void drawFretboardTab();
+    void listenFretboard();
+    void fretboardKeys();
+    struct HeardNote {
+        int midi, string, fret;
+        double at;
+        float pitch;  // the detected pitch (fractional MIDI)
+    };
+    std::vector<HeardNote> heard_;
+    int heardLast_ = -1, heardCand_ = -1, heardCandFrames_ = 0;
+    double heardQuietSince_ = 0;
+    float heardHand_ = 3.f, heardMinDb_ = 0.f;
+    bool heardPaused_ = false;  // FretboardView.cpp: where to play next, on a big front-on fretboard  // full view: the floating "next note / chord" card
     int cardEv_ = -1;        // the event the card shows
     double cardAt_ = -10;    // when it changed (for the slide-in)
     int cardFlash_ = 0;      // how the one before went: 1 hit, -1 missed

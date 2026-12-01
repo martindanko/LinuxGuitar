@@ -63,6 +63,7 @@ void App::drawHighway3D(ImVec2 size) {
     const float s = S();
     auto tl = practice_.timeline();
     const ImVec2 p = ImGui::GetCursorScreenPos();
+    ImGui::SetNextItemAllowOverlap();  // the full-screen button sits on top of the lane
     ImGui::InvisibleButton("##highway3d", size);
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();

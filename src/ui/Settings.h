@@ -45,6 +45,8 @@ struct Settings {
     float freeBpm = 80.f;
     int beatsPerBar = 4;
     bool lane3d = false;                // Practice highway: 3D lane instead of the flat view
+    bool fbShowSame = true;             // Fretboard tab: light up every note with the same name
+    bool fbAllNames = false;            // Fretboard tab: print every note's name on the board
     bool laneBoard = false;             // Practice highway: the fretboard view (overrides lane3d)
     // Phrase trainer
     int phraseStart = 50, phraseTarget = 100, phraseStep = 10, phraseGoal = 90, phraseClean = 1;

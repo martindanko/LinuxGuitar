@@ -603,6 +603,10 @@ void App::handleShortcuts() {
         strumKeys();
         return;
     }
+    if (tab_ == Tab::Fretboard) {
+        fretboardKeys();
+        return;
+    }
     PracticeAudio& pa = practice_.audio();
     auto tl = practice_.timeline();
     if (ImGui::IsKeyPressed(ImGuiKey_Space, false) && tl) {
@@ -734,6 +738,7 @@ void App::frame() {
         case Tab::Looper: drawLooper(); break;
         case Tab::Settings: drawSettings(); break;
         case Tab::Strum: drawStrum(); break;
+        case Tab::Fretboard: drawFretboardTab(); break;
         default: break;
     }
     ImGui::EndChild();
@@ -895,7 +900,8 @@ void App::drawNav(float w) {
         const char* name;
     };
     static const Item items[] = {{Tab::Rack, "Effects"}, {Tab::Practice, "Practice"}, {Tab::Tuner, "Tuner"},
-                                 {Tab::Looper, "Looper"}, {Tab::Settings, "Settings"}, {Tab::Strum, "Strum"}};
+                                 {Tab::Looper, "Looper"}, {Tab::Settings, "Settings"}, {Tab::Strum, "Strum"},
+                                 {Tab::Fretboard, "Fretboard"}};
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::Dummy(ImVec2(0, 8 * s));
     for (const auto& it : items) {
