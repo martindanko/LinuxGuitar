@@ -40,7 +40,7 @@ float boardHalfWidth(const GuitarSpec& g, float z) { return 0.5f * lerp(g.boardW
 float boardDrop(const GuitarSpec& g, float x) { return x * x / (2.f * g.boardRadius); }
 float stringX(const GuitarSpec& g, int string, float z) {
     const float spread = lerp(g.stringSpreadNut, g.stringSpreadBridge, std::max(0.f, z) / g.scaleLength);
-    return (2.5f - (float)std::clamp(string, 0, 5)) / 5.f * spread;  // high e on the far (+X) side: the top of the view, low E at the bottom
+    return (2.5f - (float)std::clamp(string, 0, 5)) / 5.f * spread;
 }
 float stringY(const GuitarSpec& g, int string, float z) {
     const int s = std::clamp(string, 0, 5);
@@ -322,30 +322,12 @@ void tunerPostSpot(int string, float& a, float& s) {
     const int st = std::clamp(string, 0, 5);
     const int k = st >= 3 ? st - 3 : 2 - st;  // 0: D or G, nearest the nut
     a = 4.4f + 3.8f * k;
-    s = (st >= 3 ? -1.f : 1.f) * (1.9f + 0.55f * k);  // bass tuners on the low E (-X) side
+    s = (st >= 3 ? -1.f : 1.f) * (1.9f + 0.55f * k);
 }
 
 Mesh makeHeadstock(const GuitarSpec& g) {
     Mesh m;
     extrude(m, headstockFrame(g), headstockOutline(), 0.f, g.headThickness);
-    return m;
-}
-
-Mesh makeGhostBody(const GuitarSpec& g) {
-    // A rounded body joining the neck around the 16th fret, below the strings; drawn see-through
-    HeadstockFrame f;
-    f.origin = {0.f, -g.boardThickness - 0.3f, fretZ(g, 16.f)};
-    f.along = {0.f, 0.f, 1.f};
-    f.across = {1.f, 0.f, 0.f};
-    f.up = {0.f, 1.f, 0.f};
-    std::vector<glm::vec2> pts;
-    for (int i = 0; i < 48; ++i) {  // a soft rounded outline, wider toward the lower bout
-        const float t = 6.2831853f * i / 48.f, c = std::cos(t), sn = std::sin(t);
-        const float a = 22.f - 22.f * c, half = 14.f + 3.f * (1.f - c) * 0.5f;
-        pts.push_back({a, half * sn});
-    }
-    Mesh m;
-    extrude(m, f, pts, 0.f, 4.5f);
     return m;
 }
 
@@ -401,8 +383,6 @@ std::vector<Instance> tunerKeyInstances(const GuitarSpec& g) {
     return out;
 }
 
-constexpr float kStringShow = 2.2f;  // strings drawn thicker than life, so each one reads clearly in its colour
-
 std::vector<Instance> stringInstances(const GuitarSpec& g) {
     std::vector<Instance> out;
     const float zEnd = boardEndZ(g) + 2.f;
@@ -413,7 +393,7 @@ std::vector<Instance> stringInstances(const GuitarSpec& g) {
     };
     for (int s = 0; s < 6; ++s) {  // along the neck
         const glm::vec3 a(stringX(g, s, 0.f), stringY(g, s, 0.f), 0.f), b(stringX(g, s, zEnd), stringY(g, s, zEnd), zEnd);
-        add(cylinderBetween(a, b, g.gauge[s] * 0.5f * kStringShow), s, glm::length(b - a) * 38.f / kStringShow);  // ~38 windings per cm
+        add(cylinderBetween(a, b, g.gauge[s] * 0.5f), s, glm::length(b - a) * 38.f);  // ~38 windings per cm
     }
     for (int s = 0; s < 6; ++s) {  // over the nut to the tuner post, leaving the post on the side facing the middle
         float pa, ps;

@@ -22,23 +22,12 @@ public:
     bool ready() const { return ready_; }
 
     GuitarCamera& camera() { return camera_; }
-    // The glowing bar across the strings where open strings are played (the nut, or the left end of the view)
-    void setOpenBar(float z) { openBarZ_ = z; }
-    void setStringColors(const glm::vec3 colors[6]) {  // linear RGB, high e .. low E
-        for (int i = 0; i < 6; ++i) stringColors_[i] = colors[i];
-    }
     const GuitarSpec& spec() const { return spec_; }
 
     // Renders a width x height image (pixels), with the notes if given; returns the GL texture holding it, 0 on failure
     unsigned render(int width, int height, const NoteFrame* notes = nullptr);
     // Where a point lands in the last rendered image (pixels from its top-left); false if behind the camera
     bool projectToImage(const glm::vec3& world, glm::vec2& px) const;
-    // The guitar is tilted up to face the player, its strings floating across the view; the highway starts at the top
-    // string and runs away from there. These map guitar and highway coordinates into the scene.
-    glm::vec3 guitarPoint(const glm::vec3& p) const { return glm::vec3(guitarXform_ * glm::vec4(p, 1.f)); }
-    glm::vec3 highwayPoint(const glm::vec3& p) const { return glm::vec3(highwayXform_ * glm::vec4(p, 1.f)); }
-    const glm::mat4& guitarXform() const { return guitarXform_; }
-    const glm::mat4& highwayXform() const { return highwayXform_; }
 
 private:
     void drawAll(bool lit);
@@ -51,10 +40,7 @@ private:
     GuitarMaterials materials_;
     NoteRenderer noteRenderer_;
     GpuMesh board_, neck_, nut_, frets_, strings_, inlays_, highway_;
-    GpuMesh headstock_, truss_, tunerCyl_, tunerDiscs_, tunerKeys_, body_, atmosphere_, stringHalo_, openBar_;
-    glm::vec3 stringColors_[6] = {};
-    glm::mat4 guitarXform_{1.f}, highwayXform_{1.f};
-    float openBarZ_ = 0.8f;
+    GpuMesh headstock_, truss_, tunerCyl_, tunerDiscs_, tunerKeys_;
     unsigned shadowFbo_ = 0, shadowTex_ = 0;
     unsigned msFbo_ = 0, msColor_ = 0, msDepth_ = 0, resolveFbo_ = 0, resolveTex_ = 0;
     int targetW_ = 0, targetH_ = 0, samples_ = 0;

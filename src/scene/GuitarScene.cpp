@@ -68,13 +68,7 @@ struct SavedState {
 
 }  // namespace
 
-GuitarScene::GuitarScene() : camera_(GuitarCamera::alongNeck()) {
-    constexpr float kTilt = 65.f;  // degrees the fretboard's face is turned up toward the player
-    guitarXform_ = glm::rotate(glm::mat4(1.f), glm::radians(kTilt), glm::vec3(0.f, 0.f, 1.f));
-    const float bh = boardHalfWidth(spec_, fretZ(spec_, 7.f)), c = std::cos(glm::radians(kTilt)), s = std::sin(glm::radians(kTilt));
-    // The highway's floor starts level with the bottom (high e) string and runs away behind the strings
-    highwayXform_ = glm::translate(glm::mat4(1.f), {-bh * c - bh, -bh * s, 0.f});
-}
+GuitarScene::GuitarScene() : camera_(GuitarCamera::alongNeck()) {}
 
 GuitarScene::~GuitarScene() = default;  // release() is called by the owner while the GL context is current
 
@@ -95,22 +89,7 @@ bool GuitarScene::init(std::string& err) {
     neck_ = uploadMesh(makeNeck(spec_), {one});
     nut_ = uploadMesh(makeNut(spec_), {one});
     frets_ = uploadMesh(makeUnitFret(12, 48), fretInstances(spec_));
-    {  // the six straight strings only, running across the whole view (no headstock runs: the strings float)
-        std::vector<Instance> st = stringInstances(spec_);
-        st.resize(6);
-        for (Instance& in : st) {  // extend them past the nut to the left edge
-            const glm::vec3 a(in.model[3]), d(in.model[2]);
-            const glm::vec3 a2 = a - d * (30.f / d.z);
-            in.model[3] = glm::vec4(a2, 1.f);
-            in.model[2] = glm::vec4(d * ((d.z + 30.f) / d.z), 0.f);
-        }
-        strings_ = uploadMesh(makeUnitCylinder(16), st);
-        for (Instance& in : st) {  // a wider see-through tube round each string for its glow
-            in.model[0] *= 6.f;
-            in.model[1] *= 6.f;
-        }
-        stringHalo_ = uploadMesh(makeUnitCylinder(16), st);
-    }
+    strings_ = uploadMesh(makeUnitCylinder(16), stringInstances(spec_));
     inlays_ = uploadMesh(makeUnitDisc(32), inlayInstances(spec_));
     {
         Instance gloss;  // params.x = 1: the headstock's glossy amber finish
@@ -121,29 +100,6 @@ bool GuitarScene::init(std::string& err) {
         Instance dark;  // the truss rod cover: black plastic
         dark.color = {0.012f, 0.012f, 0.014f, 1.f};
         truss_ = uploadMesh(makeTrussCover(spec_), {dark});
-    }
-    body_ = uploadMesh(makeGhostBody(spec_), {one});
-    openBar_ = uploadMesh(makeUnitRoundedBox(4, 0.5f), {one});
-    {  // atmosphere: soft blue and purple light far down the highway
-        std::vector<Instance> glow;
-        const glm::vec3 col[3] = {{0.35f, 0.18f, 0.75f}, {0.12f, 0.22f, 0.70f}, {0.30f, 0.15f, 0.65f}};
-        for (int i = 0; i < 3; ++i) {
-            Instance in;
-            in.model = glm::translate(glm::mat4(1.f), {70.f, 14.f, -20.f + 35.f * i});
-            in.model[0][0] = 70.f;
-            in.color = {col[i], 0.35f};
-            glow.push_back(in);
-        }
-        uint32_t seed = 12345u;  // floating specks of light, fixed in space (they drift past as the camera moves)
-        auto rnd = [&]() { seed = seed * 1664525u + 1013904223u; return (seed >> 8) / 16777216.f; };
-        for (int i = 0; i < 90; ++i) {
-            Instance in;
-            in.model = glm::translate(glm::mat4(1.f), {12.f + rnd() * 70.f, 1.f + rnd() * 22.f, -25.f + rnd() * 95.f});
-            in.model[0][0] = 0.25f + rnd() * 0.45f;
-            in.color = {rnd() < 0.5f ? glm::vec3(0.3f, 0.7f, 1.f) : glm::vec3(0.7f, 0.4f, 1.f), 0.25f + rnd() * 0.35f};
-            glow.push_back(in);
-        }
-        atmosphere_ = uploadMesh(makeUnitQuad(), glow);
     }
     tunerCyl_ = uploadMesh(makeUnitCylinder(20), tunerCylinderInstances(spec_));
     tunerDiscs_ = uploadMesh(makeUnitDisc(32), tunerDiscInstances(spec_));
@@ -186,7 +142,7 @@ bool GuitarScene::init(std::string& err) {
 }
 
 void GuitarScene::release() {
-    for (GpuMesh* m : {&board_, &neck_, &nut_, &frets_, &strings_, &inlays_, &highway_, &headstock_, &truss_, &tunerCyl_, &tunerDiscs_, &tunerKeys_, &body_, &atmosphere_, &stringHalo_, &openBar_})
+    for (GpuMesh* m : {&board_, &neck_, &nut_, &frets_, &strings_, &inlays_, &highway_, &headstock_, &truss_, &tunerCyl_, &tunerDiscs_, &tunerKeys_})
         destroyMesh(*m);
     noteRenderer_.release();
     if (shadowFbo_) gl::DeleteFramebuffers(1, &shadowFbo_);
@@ -198,31 +154,21 @@ void GuitarScene::release() {
 }
 
 void GuitarScene::drawAll(bool lit) {
-    materials_.setGroup(guitarXform_);
     auto with = [&](Material mat, const GpuMesh& m) {
         if (lit) materials_.setMaterial(mat);
         drawMesh(m);
     };
-    // The wood (neck, headstock, fretboard) is see-through: drawn afterwards in the ghost pass
-    if (!lit) {
-        drawMesh(neck_);
-        drawMesh(headstock_);
-        drawMesh(board_);
-    }
-    // Only the frets and strings are solid; the rest of the guitar is a faint glass outline (ghost pass). The nut,
-    // inlays and headstock hardware are left out so the strings float clean
+    with(Material::Maple, neck_);
+    if (lit) materials_.setMaterial(Material::Maple);
+    drawMesh(headstock_);
+    with(Material::Rosewood, board_);
     with(Material::Pearl, inlays_);
+    with(Material::Bone, nut_);
+    with(Material::Note, truss_);
     with(Material::FretMetal, frets_);
-    if (lit) {  // the open-string bar across the strings
-        const float bh = boardHalfWidth(spec_, openBarZ_);
-        Instance bar;
-        bar.model = glm::scale(glm::translate(glm::mat4(1.f), {0.f, stringY(spec_, 0, openBarZ_) * 0.5f, openBarZ_}), {bh + 0.25f, 0.18f, 0.16f});
-        bar.params = {0.f, 0.f, 1.1f, 0.f};
-        bar.color = {0.75f, 0.85f, 1.f, 1.f};
-        setInstances(openBar_, {bar});
-        materials_.setMaterial(Material::Note);
-        drawMesh(openBar_);
-    }
+    drawMesh(tunerCyl_);
+    drawMesh(tunerDiscs_);
+    drawMesh(tunerKeys_);
     with(Material::String, strings_);
 }
 
@@ -315,56 +261,27 @@ unsigned GuitarScene::render(int width, int height, const NoteFrame* notes) {
     glPolygonOffset(1.5f, 3.f);
     materials_.beginDepth(lightVP, spec_.boardRadius);
     drawAll(false);
-    materials_.setGroup(highwayXform_);
     if (notes) noteRenderer_.drawShadowCasters();
     glDisable(GL_POLYGON_OFFSET_FILL);
 
     // 2. The image, multisampled
     gl::BindFramebuffer(GL_FRAMEBUFFER, msFbo_);
     glViewport(0, 0, width, height);
-    glClearColor(0.020f, 0.024f, 0.060f, 1.f);  // dark navy
+    glClearColor(0.055f, 0.058f, 0.07f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     gl::ActiveTexture(GL_TEXTURE0 + kShadowUnit);
     glBindTexture(GL_TEXTURE_2D, shadowTex_);
     materials_.beginLit(viewProj, lightVP, camera_.position, toLight, kShadowUnit, 1.f / kShadowSize, spec_.boardRadius);
     static const float kNoGlow[6] = {0, 0, 0, 0, 0, 0};
     static const glm::vec3 kNoColour[6] = {};
-    materials_.setStringGlow(notes ? notes->stringGlow : kNoGlow, stringColors_);
-    (void)kNoColour;
+    materials_.setStringGlow(notes ? notes->stringGlow : kNoGlow, notes ? notes->stringColor : kNoColour);
     drawAll(true);
-    const glm::vec3 camRight(view[0][0], view[1][0], view[2][0]), camUp(view[0][1], view[1][1], view[2][1]);
-    {  // atmosphere behind everything else that's see-through
-        materials_.beginGlow(viewProj, camRight, camUp);
-        glEnable(GL_BLEND);
-        gl::BlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
-        glDepthMask(GL_FALSE);
-        drawMesh(atmosphere_);
-        glDepthMask(GL_TRUE);
-        glDisable(GL_BLEND);
-        materials_.beginLit(viewProj, lightVP, camera_.position, toLight, kShadowUnit, 1.f / kShadowSize, spec_.boardRadius);
-        materials_.setStringGlow(notes ? notes->stringGlow : kNoGlow, stringColors_);
-    }
     if (notes) {
         materials_.setMaterial(Material::Highway);
-        materials_.setGroup(highwayXform_);
         drawMesh(highway_);
         noteRenderer_.drawLit(materials_);
-        noteRenderer_.drawGlows(materials_, viewProj, camRight, camUp);
-        materials_.beginLit(viewProj, lightVP, camera_.position, toLight, kShadowUnit, 1.f / kShadowSize, spec_.boardRadius);
-    }
-    {  // the ghosted body last: see-through, no depth writes, so nothing behind it gets cut off
-        glEnable(GL_BLEND);
-        gl::BlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
-        glDepthMask(GL_FALSE);
-        materials_.setMaterial(Material::Ghost);
-        materials_.setGroup(guitarXform_);
-        drawMesh(board_);
-        drawMesh(body_);
-        gl::BlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);  // string halos: added light
-        materials_.setMaterial(Material::StringHalo);
-        drawMesh(stringHalo_);
-        glDepthMask(GL_TRUE);
-        glDisable(GL_BLEND);
+        const glm::vec3 right(view[0][0], view[1][0], view[2][0]), up(view[0][1], view[1][1], view[2][1]);
+        noteRenderer_.drawGlows(materials_, viewProj, right, up);
     }
 
     // 3. Resolve into the texture the UI shows

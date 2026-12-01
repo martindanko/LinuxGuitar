@@ -20,7 +20,6 @@ layout(location = 8) in vec4 aColor;
 uniform mat4 uViewProj;
 uniform mat4 uLightViewProj;
 uniform float uBoardRadius;
-uniform mat4 uGroup;  // places a whole group of parts (the guitar, or the highway) in the scene
 out vec4 vColor;
 out vec3 vWorld;
 out vec3 vNormal;
@@ -36,8 +35,6 @@ void main() {
         w.y -= w.x * w.x / (2.0 * uBoardRadius);
         n = normalize(n + vec3(w.x / uBoardRadius * n.y, 0.0, 0.0));
     }
-    w = uGroup * w;
-    n = normalize(mat3(uGroup) * n);
     vWorld = w.xyz;
     vNormal = n;
     vLocal = aPos;
@@ -110,22 +107,8 @@ vec3 studio(vec3 r) {
 
 void main() {
     // The highway and its lines fade into the background with distance
-    const vec3 background = vec3(0.020, 0.024, 0.060);
+    const vec3 background = vec3(0.055, 0.058, 0.07);
     float fog = (uMaterial >= 7) ? smoothstep(25.0, 110.0, length(uCamPos - vWorld)) : 0.0;
-    if (uMaterial == 10) {  // soft coloured halo round a string (added light)
-        vec3 n = normalize(vNormal), v = normalize(uCamPos - vWorld);
-        float core = pow(abs(dot(n, v)), 3.0);
-        int s = clamp(int(vParams.z + 0.5), 0, 5);
-        fragColor = vec4(uStringColor[s] * core * (0.2 + 0.6 * uStringGlow[s]), 1.0);
-        return;
-    }
-    if (uMaterial == 9) {  // the ghosted body: dark glass with a faint glowing rim
-        vec3 n = normalize(vNormal), v = normalize(uCamPos - vWorld);
-        float rim = pow(1.0 - abs(dot(n, v)), 3.0);
-        vec3 c = vec3(0.02, 0.03, 0.08) + vec3(0.22, 0.32, 0.90) * rim * 0.8 + studio(reflect(-v, n)) * 0.06;
-        fragColor = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 0.04 + 0.22 * rim);  // nearly invisible, a faint rim
-        return;
-    }
     if (uMaterial == 8) {  // lane and beat lines: plain light, no shading
         fragColor = vec4(pow(clamp(vColor.rgb, 0.0, 1.0), vec3(1.0 / 2.2)), vColor.a * (1.0 - fog));
         return;
@@ -166,7 +149,6 @@ void main() {
     } else if (uMaterial == 3) {
         bool wound = vParams.x > 0.5;
         base = wound ? vec3(0.74, 0.68, 0.56) : vec3(0.86, 0.87, 0.89);  // nickel winding, plain steel
-        base = mix(base, uStringColor[clamp(int(vParams.z + 0.5), 0, 5)], 0.85);  // in the string's colour
         specAmt = 1.0;
         shininess = wound ? 70.0 : 180.0;
         metal = 1.0;
@@ -198,7 +180,7 @@ void main() {
         shininess = 80.0;
     } else {
         // The highway beyond the neck: a dark matte surface
-        base = vec3(0.020, 0.022, 0.050);
+        base = vec3(0.016, 0.017, 0.024);
         specAmt = 0.04;
         shininess = 8.0;
     }
@@ -218,10 +200,9 @@ void main() {
     col += F * specAmt * specTerm * key * ndl * mix(0.15, 1.0, sh);
     col += F * studio(reflect(-V, N)) * mix(0.12 * specAmt, 0.9, metal);
     if (uMaterial == 6) col += base * vParams.z;  // a little light of its own
-    if (uMaterial == 4) col += vec3(0.55, 0.6, 0.75) * 0.35;  // marker dots glow softly
     if (uMaterial == 3) {                          // a string lit up in its colour
         int s = clamp(int(vParams.z + 0.5), 0, 5);
-        col += uStringColor[s] * (0.9 + uStringGlow[s] * 1.2);  // the strings glow: the brightest thing on screen  // always a soft glow, brighter when lit
+        col += uStringColor[s] * uStringGlow[s] * 0.9;
     }
     col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);  // ACES-style tone curve
     fragColor = vec4(mix(pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2)), background, fog), uMaterial == 6 ? vColor.a : 1.0);
@@ -315,8 +296,6 @@ bool GuitarMaterials::init(std::string& err) {
     litViewProj_ = gl::GetUniformLocation(lit_, "uViewProj");
     litLightViewProj_ = gl::GetUniformLocation(lit_, "uLightViewProj");
     litRadius_ = gl::GetUniformLocation(lit_, "uBoardRadius");
-    litGroup_ = gl::GetUniformLocation(lit_, "uGroup");
-    depthGroup_ = gl::GetUniformLocation(depth_, "uGroup");
     litMaterial_ = gl::GetUniformLocation(lit_, "uMaterial");
     litCamPos_ = gl::GetUniformLocation(lit_, "uCamPos");
     litLightDir_ = gl::GetUniformLocation(lit_, "uLightDir");
@@ -339,12 +318,7 @@ void GuitarMaterials::release() {
     lit_ = depth_ = glow_ = 0;
 }
 
-void GuitarMaterials::setGroup(const glm::mat4& m) {
-    gl::UniformMatrix4fv(inDepth_ ? depthGroup_ : litGroup_, 1, GL_FALSE, glm::value_ptr(m));
-}
-
 void GuitarMaterials::beginDepth(const glm::mat4& lightViewProj, float boardRadius) {
-    inDepth_ = true;
     gl::UseProgram(depth_);
     gl::UniformMatrix4fv(depthViewProj_, 1, GL_FALSE, glm::value_ptr(lightViewProj));
     gl::Uniform1f(depthRadius_, boardRadius);
@@ -352,7 +326,6 @@ void GuitarMaterials::beginDepth(const glm::mat4& lightViewProj, float boardRadi
 
 void GuitarMaterials::beginLit(const glm::mat4& viewProj, const glm::mat4& lightViewProj, const glm::vec3& camPos, const glm::vec3& lightDir,
                                int shadowUnit, float shadowTexel, float boardRadius) {
-    inDepth_ = false;
     gl::UseProgram(lit_);
     gl::UniformMatrix4fv(litViewProj_, 1, GL_FALSE, glm::value_ptr(viewProj));
     gl::UniformMatrix4fv(litLightViewProj_, 1, GL_FALSE, glm::value_ptr(lightViewProj));

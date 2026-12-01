@@ -45,8 +45,8 @@ static void frets() {
 static void strings() {
     std::printf("== Strings and notes ==\n");
     const GuitarSpec g;
-    CHECK(near(stringX(g, 0, 0.f), g.stringSpreadNut * 0.5f));    // high e on the far (+X) side: top of the view
-    CHECK(near(stringX(g, 5, 0.f), -g.stringSpreadNut * 0.5f));   // low E on the near (-X) side: bottom of the view
+    CHECK(near(stringX(g, 0, 0.f), g.stringSpreadNut * 0.5f));    // high e on the +X side
+    CHECK(near(stringX(g, 5, 0.f), -g.stringSpreadNut * 0.5f));   // low E on the -X side
     for (int s = 0; s < 5; ++s) CHECK(stringX(g, s, 10.f) > stringX(g, s + 1, 10.f));
     for (int s = 0; s < 6; ++s) {
         CHECK(stringY(g, s, 0.f) > 0.f);                                  // above the fretboard
@@ -91,7 +91,6 @@ static void headstock() {
     const GuitarSpec g;
     meshOk(makeHeadstock(g), "headstock");
     meshOk(makeTrussCover(g), "truss cover");
-    meshOk(makeGhostBody(g), "body");
     const HeadstockFrame f = headstockFrame(g);
     CHECK(f.origin.z < -g.nutLength);                                  // starts behind the nut
     CHECK(f.at(10.f, 0.f, 0.f).z < f.origin.z && f.at(10.f, 0.f, 0.f).y < f.origin.y);  // angled back and down
@@ -146,18 +145,18 @@ static void notes() {
     anim.build(g, st, {n}, {}, f);
     CHECK(f.boxes.size() == 1 && f.labels.size() == 1 && f.labels[0].fret == 3);
     CHECK(f.rings.size() == 1);   // its finger ring shows ahead of time
-    CHECK(f.glows.size() == 1);   // no glow yet (only the vanishing-point glow)
+    CHECK(f.glows.empty());       // no glow yet
     CHECK(!f.lines.empty());      // lane lines
     n.timeUntil = 0.2f;
     anim.build(g, st, {n}, {}, f);
-    CHECK(f.glows.size() == 2);   // glowing as it arrives
+    CHECK(f.glows.size() == 1);   // glowing as it arrives
     n.timeUntil = NoteAnimator::lookahead(st) + 1.f;  // not here yet
     anim.build(g, st, {n}, {}, f);
     CHECK(f.boxes.empty() && f.labels.empty());
     n.timeUntil = -0.1f;  // played
     n.state = NoteState::Hit;
     anim.build(g, st, {n}, {}, f);
-    CHECK(f.stringGlow[5] > 0.f && f.boxes.size() == 1 && f.glows.size() == 2 && f.rings.size() == 1);
+    CHECK(f.stringGlow[5] > 0.f && f.boxes.size() == 1 && f.glows.size() == 1 && f.rings.size() == 1);
     CHECK(near(glm::vec3(f.boxes[0].color), st.hitColor));
     n.timeUntil = -1.f;  // long gone
     anim.build(g, st, {n}, {}, f);
@@ -172,7 +171,7 @@ static void notes() {
     b.string = 3;
     b.fret = 2;
     anim.build(g, st, {a, b}, {}, f);
-    CHECK(f.labels.size() == 2 && f.labels[0].centre.x < f.labels[1].centre.x);  // A is nearer the player (lower) than D
+    CHECK(f.labels.size() == 2 && f.labels[0].centre.x < f.labels[1].centre.x);  // A is nearer the player than D
     // Sustain: a tail behind the tile
     a.duration = 1.f;
     a.timeUntil = 0.5f;
@@ -184,13 +183,17 @@ static void notes() {
     o.fret = 0;
     o.timeUntil = 0.5f;
     anim.build(g, st, {o}, {}, f);
-    CHECK(f.boxes.size() == 1 && f.labels.size() == 1 && f.labels[0].fret == 0 && f.stringGlow[0] > 0.f && f.rings.empty());
+    CHECK(f.boxes.size() == 2 && f.labels.size() == 1 && f.labels[0].fret == 0 && f.stringGlow[0] > 0.f && f.rings.empty());
     CHECK(f.labels[0].centre.z < 0.5f * (st.viewZ0 + st.viewZ1));  // its tile sits at the nut end, clear of fretted notes
     NoteStyle nut = st, high = st;
-    nut.viewZ0 = 0.5f;  // nut in view: the bar is the nut, the 0 lane just left of it
+    nut.viewZ0 = 0.5f;  // nut in view: the tile sits between the nut and fret 1, clear of fret-1 notes
     high.viewZ0 = 20.f;
-    CHECK(NoteAnimator::openBarZ(nut) == 0.f && NoteAnimator::openTileZ(nut) < 0.f);
-    CHECK(NoteAnimator::openBarZ(high) > high.viewZ0 && NoteAnimator::openTileZ(high) > high.viewZ0);  // inside the view
+    CHECK(NoteAnimator::openTileZ(nut) > 0.f && NoteAnimator::openTileZ(nut) + 0.6f < fretZ(g, 1.f) * 0.5f + 0.9f);
+    CHECK(NoteAnimator::openTileZ(nut) + NoteAnimator::tileWidth(g, 0) * 0.5f <
+          getNotePosition(g, 1, 1).z - NoteAnimator::tileWidth(g, 1) * 0.5f);
+    CHECK(NoteAnimator::openTileZ(high) > high.viewZ0);  // up the neck: just inside the view's left end
+    nut.viewZ0 = 0.51f;
+    CHECK(std::fabs(NoteAnimator::openTileZ(nut) - 0.8f) < 0.05f);  // no jump as the nut leaves the view
     // Beats inside the lookahead become lines; ones beyond it do not
     NoteFrame none;
     anim.build(g, st, {}, {}, none);

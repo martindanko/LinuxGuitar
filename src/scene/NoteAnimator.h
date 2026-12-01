@@ -39,11 +39,6 @@ struct NoteStyle {
     glm::vec3 hitColor{0.18f, 0.67f, 0.12f}, missColor{0.09f, 0.10f, 0.12f}, wrongColor{0.84f, 0.09f, 0.07f};
     glm::vec3 waitColor{0.40f, 0.19f, 0.87f}, beatColor{0.90f, 0.33f, 0.03f}, laneColor{0.35f, 0.40f, 0.50f};
     float clock = 0;                     // a running clock (seconds) for pulsing
-    // Where the guitar sits relative to the highway (notes travel in highway coordinates and land on the strings), and
-    // where the highway sits in the scene (for the glow sprites, which are drawn in scene coordinates)
-    glm::mat4 guitarToHighway{1.f}, highwayToWorld{1.f};
-    float beatPulse = 0;                 // 1 on a beat, fading to 0 before the next (0 when stopped)
-    bool barBeat = false;                // the last beat started a bar
 };
 
 struct NoteLabel {
@@ -69,7 +64,7 @@ struct NoteFrame {
 
 class NoteAnimator {
 public:
-    static constexpr float kTileHeight = 0.46f, kTileDepth = 0.26f, kHighwayY = -0.12f;
+    static constexpr float kTileHeight = 0.7f, kTileDepth = 0.34f, kHighwayY = -0.12f;
 
     void build(const GuitarSpec& g, const NoteStyle& style, const std::vector<NoteEvent>& notes, const std::vector<BeatMark>& beats,
                NoteFrame& out) const;
@@ -80,12 +75,7 @@ public:
     static float tileWidth(const GuitarSpec& g, int fret);  // along the neck
     // Where along the neck an open string's "0" tile sits: at the nut when the nut is in view, else at the left end of
     // the view (open strings are played at the nut), clear of the fretted notes
-    static float openTileZ(const NoteStyle& s) { return openBarZ(s) - 1.2f; }  // the "0" lane, just left of the nut bar
-    // The nut bar: the real nut when it is in view, else 2.5 cm inside the view's left end (the 0 lane sits left of it)
-    static float openBarZ(const NoteStyle& s) {
-        const float t = std::clamp((s.viewZ0 - 1.f) / 1.5f, 0.f, 1.f);  // slides off the nut as the view moves up the neck
-        return t * (s.viewZ0 + 2.5f);
-    }
+    static float openTileZ(const NoteStyle& s) { return std::max(0.8f, s.viewZ0 + 0.3f + std::min(1.1f, s.viewZ0 - 0.5f)); }
 };
 
 }  // namespace gs::scene
