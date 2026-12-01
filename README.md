@@ -107,7 +107,14 @@ Run `guitarstudio --help` for the full list.
   low E nearest you. Notes come toward you as tiles with their fret number and land on their string where the fingertip
   goes; finger rings on the fretboard show the coming notes (a chord shows its shape), open strings come as bars along the
   neck, and a hit string lights up. The camera follows the frets coming up and shows the headstock when you play near the
-  nut. The mouse wheel sets how fast the notes come; "Camera..." adjusts the view.
+  nut. The mouse wheel sets how fast the notes come; "Camera..." adjusts the view. Strings the next note or chord
+  doesn't use dim slightly.
+- **Fretboard** (the third option) shows where to play next on a large front-on fretboard, high e on top: the next
+  note or chord as big dots with a countdown ring, the three changes after it as faded numbered dots (so you see where
+  your hand is going), and a thin timing strip along the bottom. "Am ×2" means play it twice; a small number beside a
+  dot means that spot comes round again at that step.
+- **Full screen** (button in the view's corner, Esc to leave; F11 for a fullscreen window) shows only the note view,
+  with a floating card for the next note or chord. **N** shows note names on the tiles.
 - **Phrase trainer** loops one phrase and speeds it up: by default it starts at 50%, and every loop that reaches 90% of
   its notes raises the speed by 10% until it reaches 100% (all adjustable). Phrases are the song's section markers; songs
   without them (e.g. text tabs) are split into 4-bar phrases. While it runs, its panel replaces the Next panel.

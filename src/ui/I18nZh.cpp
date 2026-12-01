@@ -467,6 +467,8 @@ void registerUiTranslations() {
         // Phrase trainer / 3D lane
         {"Flat", "平面"},
         {"3D", "3D"},
+        {"Fretboard", "指板"},
+        {"Note view: flat lane, 3D with notes coming toward you, or a fretboard showing where to play next", "音符视图: 平面、3D (音符迎面而来) 或指板 (显示下一个要弹的位置)"},
         {"Note lane view: flat, or 3D with notes coming toward you", "音符轨道视图: 平面, 或者音符朝你飞来的 3D 视图"},
         {"Phrase trainer", "乐句训练"},
         {"Loop one phrase and speed up each time you play it cleanly", "循环一个乐句, 每弹干净一次就加快一点"},

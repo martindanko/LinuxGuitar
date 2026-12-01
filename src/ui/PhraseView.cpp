@@ -136,7 +136,7 @@ void App::stepTrainer() {
 // Flat | 3D switch and the phrase trainer button, at the end of the transport's status line
 void App::drawPhraseTrainerMenu() {
     const float s = S();
-    const float segW = TextWidth(tr("Flat")) + TextWidth(tr("3D")) + 4 * ImGui::GetStyle().FramePadding.x;
+    const float segW = TextWidth(tr("Flat")) + TextWidth(tr("3D")) + TextWidth(tr("Fretboard")) + 6 * ImGui::GetStyle().FramePadding.x;
     const float trW = TextWidth(tr("Phrase trainer")) + 2 * ImGui::GetStyle().FramePadding.x;
     SameLineIfFits(segW + trW + 24 * s);
     auto segButton = [&](const char* label, bool on) {
@@ -150,11 +150,17 @@ void App::drawPhraseTrainerMenu() {
         return r;
     };
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, ImGui::GetStyle().ItemSpacing.y));
-    if (segButton(tr("Flat"), !settings_.lane3d)) settings_.lane3d = false;
+    if (segButton(tr("Flat"), !settings_.lane3d && !settings_.laneBoard)) settings_.lane3d = settings_.laneBoard = false;
     ImGui::SameLine();
-    if (segButton(tr("3D"), settings_.lane3d)) settings_.lane3d = true;
+    if (segButton(tr("3D"), settings_.lane3d && !settings_.laneBoard)) {
+        settings_.lane3d = true;
+        settings_.laneBoard = false;
+    }
+    ImGui::SameLine();
+    if (segButton(tr("Fretboard"), settings_.laneBoard)) settings_.laneBoard = true;
     ImGui::PopStyleVar();
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Note lane view: flat, or 3D with notes coming toward you"));
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", tr("Note view: flat lane, 3D with notes coming toward you, or a fretboard showing where to play next"));
     ImGui::SameLine(0, 10 * s);
     refreshPhrases();
     ImGui::BeginDisabled(phrases_.empty());

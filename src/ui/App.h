@@ -188,11 +188,13 @@ private:
     std::vector<int> phraseBest_;     // best per phrase (saved)
     std::vector<int> lastPhraseAcc_;  // per phrase, the pass in the summary popup
     bool trainerOn_ = false;
+    float boardDim_[6] = {};   // fretboard view: the strings' dimming, eased
     float stringDim_[6] = {};  // 3D view: the strings' dimming, eased (Neck3DView.cpp)
     bool stage_ = false;       // the practice view fills the window (PracticeView.cpp: drawStage)
     bool windowFull_ = false;  // the window itself is fullscreen
     void drawStage();
-    void drawNextCard(ImVec2 p, ImVec2 q);  // full view: the floating "next note / chord" card
+    void drawNextCard(ImVec2 p, ImVec2 q);
+    void drawFretboardView(ImVec2 size);  // FretboardView.cpp: where to play next, on a big front-on fretboard  // full view: the floating "next note / chord" card
     int cardEv_ = -1;        // the event the card shows
     double cardAt_ = -10;    // when it changed (for the slide-in)
     int cardFlash_ = 0;      // how the one before went: 1 hit, -1 missed

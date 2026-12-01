@@ -920,13 +920,15 @@ void App::drawSummaryPopup() {
 void App::drawPracticeView(ImVec2 size) {
     const float s = S();
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
-    if (settings_.lane3d) {
+    if (settings_.laneBoard) {
+        drawFretboardView(size);
+    } else if (settings_.lane3d) {
         if (!drawNeck3D(size)) drawHighway3D(size);  // simple drawn view if OpenGL can't
     } else {
         drawHighway(size);
     }
     const ImVec2 after = ImGui::GetCursorScreenPos();
-    if (stage_) drawNextCard(p0, ImVec2(p0.x + size.x, p0.y + size.y));
+    if (stage_ && !settings_.laneBoard) drawNextCard(p0, ImVec2(p0.x + size.x, p0.y + size.y));  // the fretboard view is the card
     // Fullscreen button in the view's top-right corner
     const char* label = stage_ ? tr("Exit full screen") : tr("Full screen");
     const ImVec2 bs(TextWidth(label) + 20 * s, 28 * s);
@@ -1148,7 +1150,7 @@ void App::drawPractice() {
     drawTransport();
     drawTimeline(24 * s);
     ImVec2 avail = ImGui::GetContentRegionAvail();
-    const float hwH = std::max(200.f * s, avail.y * (settings_.lane3d ? 0.64f : 0.52f));  // the 3D neck needs room
+    const float hwH = std::max(200.f * s, avail.y * (settings_.lane3d || settings_.laneBoard ? 0.64f : 0.52f));  // the 3D neck needs room
     drawPracticeView(ImVec2(avail.x, hwH));
     avail = ImGui::GetContentRegionAvail();
     const float infoW = std::clamp(avail.x * 0.34f, 300.f * s, 440.f * s);
