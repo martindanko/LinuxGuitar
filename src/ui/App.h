@@ -190,6 +190,8 @@ private:
     bool trainerOn_ = false;
     float boardDim_[6] = {};   // fretboard view: the strings' dimming, eased
     float stringDim_[6] = {};  // 3D view: the strings' dimming, eased (Neck3DView.cpp)
+    float stageSpeed_ = -1.f;      // full view: the speed last shown
+    double speedChangedAt_ = -10;  // full view: when the wheel last changed the speed (it lights up)
     bool stage_ = false;       // the practice view fills the window (PracticeView.cpp: drawStage)
     bool windowFull_ = false;  // the window itself is fullscreen
     void drawStage();

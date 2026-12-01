@@ -626,11 +626,23 @@ void App::handleShortcuts() {
     }
     if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) settings_.speed = std::min(1.5f, std::round(settings_.speed * 20.f + 1.f) / 20.f);
     if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) settings_.speed = std::max(0.25f, std::round(settings_.speed * 20.f - 1.f) / 20.f);
-    if (tl && !tl->barTimes.empty() && (ImGui::IsKeyPressed(ImGuiKey_LeftArrow) || ImGui::IsKeyPressed(ImGuiKey_RightArrow))) {
-        int b = tl->barAt(pa.position() + 0.01);
-        b += ImGui::IsKeyPressed(ImGuiKey_RightArrow) ? 1 : -1;
-        b = std::clamp(b, 0, (int)tl->barTimes.size() - 1);
-        practice_.seek(tl->barTimes[b]);
+    const bool left = ImGui::IsKeyPressed(ImGuiKey_LeftArrow), right = ImGui::IsKeyPressed(ImGuiKey_RightArrow);
+    if (tl && (left || right)) {
+        if (io.KeyShift) {  // Shift+arrows: previous / next bar
+            if (!tl->barTimes.empty()) {
+                int b = tl->barAt(pa.position() + 0.01) + (right ? 1 : -1);
+                practice_.seek(tl->barTimes[std::clamp(b, 0, (int)tl->barTimes.size() - 1)]);
+            }
+        } else {  // previous / next note or chord: stop just before it, so it is the next one to play
+            constexpr double kLead = 0.25;  // seconds (song time) before the note
+            const double pos = pa.position();
+            int i = tl->eventAt(pos + kLead + 0.01);  // the note after the one we're parked before
+            if (left) i = tl->eventAt(pos + kLead - 0.01) - 1;
+            const int step = right ? 1 : -1;
+            while (i >= 0 && i < (int)tl->events.size() && !tl->events[i].judged) i += step;  // skip ties and rests
+            if (i >= 0 && i < (int)tl->events.size()) practice_.seek(std::max(0.0, tl->events[i].time - kLead));
+            else if (left) practice_.seek(0.0);
+        }
     }
 }
 

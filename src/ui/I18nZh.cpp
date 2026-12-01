@@ -139,6 +139,7 @@ void registerUiTranslations() {
         {"Start (Space): %d beats of count-in first", "开始 (空格): 先预备拍 %d 拍"},
         {"Start (Space)", "开始 (空格)"},
         {"Full screen", "全屏"},
+        {"Scroll the mouse wheel to change the speed (Up/Down arrows too)", "滚动鼠标滚轮调整速度 (也可以用上/下方向键)"},
         {"Note names", "音名"},
         {"Show each note's name (C, F#...) on the tiles next to the fret number, to learn the notes on the fretboard (N)", "在音块上的品格数字旁显示音名 (C、F#...)，帮助记住指板上的音 (N)"},
         {"Wait mode on (W)", "等待模式已开启 (W)"},

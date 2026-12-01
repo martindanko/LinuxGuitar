@@ -202,7 +202,7 @@ it is cleaned up on the next start).
 |---|---|
 | Space | Start / pause |
 | Esc / Home | Back to the start |
-| ← → | Previous / next bar |
+| ← → | Previous / next note or chord (Shift: previous / next bar) |
 | ↑ ↓ | Speed ±5% |
 | L / W / M / R | Loop / wait mode / metronome / reference |
 | F1–F6 | Effects / Practice / Tuner / Looper / Settings / Strum |

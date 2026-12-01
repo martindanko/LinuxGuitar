@@ -1104,7 +1104,31 @@ void App::drawStage() {
     if (song_) ImGui::TextUnformatted(song_->title.empty() ? baseName(songPath_).c_str() : loc(song_->title).c_str());
     ImGui::SameLine(0, 20 * s);
     ImGui::SetCursorPosY(4 * s + (36 * s - ImGui::GetTextLineHeight()) * 0.5f);
-    ImGui::TextDisabled("%s %d%%   %s %.0f%%", tr("Score"), (int)std::lround(stats_.score() * 100.f), tr("Speed"), settings_.speed * 100.f);
+    // The mouse wheel sets the speed here (5% a notch); the speed lights up for a moment when it changes
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (io.MouseWheel != 0.f && !io.KeyCtrl && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+            const float steps = io.MouseWheel > 0 ? 1.f : -1.f;
+            settings_.speed = std::clamp(std::round(settings_.speed * 20.f + steps) / 20.f, 0.25f, 1.5f);
+            io.MouseWheel = 0.f;  // not also the 3D view's note speed
+        }
+        if (settings_.speed != stageSpeed_) {  // however it changed (wheel, arrow keys, phrase trainer)
+            if (stageSpeed_ > 0.f) speedChangedAt_ = ImGui::GetTime();
+            stageSpeed_ = settings_.speed;
+        }
+    }
+    ImGui::TextDisabled("%s %d%%", tr("Score"), (int)std::lround(stats_.score() * 100.f));
+    ImGui::SameLine(0, 14 * s);
+    {
+        const float flash = std::clamp(1.f - (float)(ImGui::GetTime() - speedChangedAt_) / 1.2f, 0.f, 1.f);
+        const ImVec4 dim = ImGui::GetStyle().Colors[ImGuiCol_TextDisabled], hot = ImGui::ColorConvertU32ToFloat4(P.yellow);
+        const ImVec4 c(dim.x + (hot.x - dim.x) * flash, dim.y + (hot.y - dim.y) * flash, dim.z + (hot.z - dim.z) * flash, 1.f);
+        ImGui::PushFont(boldFont(), ImGui::GetStyle().FontSizeBase * (1.f + 0.15f * flash));
+        ImGui::SetCursorPosY(4 * s + (36 * s - ImGui::GetTextLineHeight()) * 0.5f);
+        ImGui::TextColored(c, "%s %.0f%%", tr("Speed"), settings_.speed * 100.f);
+        ImGui::PopFont();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Scroll the mouse wheel to change the speed (Up/Down arrows too)"));
+    }
     if (settings_.waitMode) {  // what wait mode is holding for (or that it is on)
         std::string w;
         auto tl = practice_.timeline();
