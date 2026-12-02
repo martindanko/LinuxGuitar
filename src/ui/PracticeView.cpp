@@ -244,6 +244,8 @@ void App::drawTransport() {
     ToggleChip(tr("Metronome"), &settings_.metronome, P.cyan, tr("Click along with the song (M)"));
     SameLineIfFits(chipW(tr("Reference")));
     ToggleChip(tr("Reference"), &settings_.reference, P.green, tr("A synthesized guitar plays the song so you can hear how it should sound (R)"));
+    SameLineIfFits(chipW(tr("Summary")));
+    ToggleChip(tr("Summary"), &settings_.showSummary, P.accent, tr("Show the practice summary when a run ends. Your score is saved either way"));
     SameLineIfFits(chipW(tr("Count-in")));
     char countInTip[128];
     std::snprintf(countInTip, sizeof countInTip, tr("Click %d beats before starting (change it under \"Volume / judging...\")"),
@@ -257,7 +259,7 @@ void App::drawTransport() {
         ImGui::SetNextItemWidth(200 * s);
         PercentSlider(tr("Reference volume"), &settings_.referenceVol);
         ImGui::SetNextItemWidth(200 * s);
-        ImGui::SliderFloat(tr("Judging tolerance"), &settings_.tolerance, 0.6f, 1.6f, "%.2f");
+        ImGui::SliderFloat(tr("Judging tolerance"), &settings_.tolerance, Settings::kToleranceMin, Settings::kToleranceMax, "%.2f");
         HelpTip(tr("1.0 = normal (perfect <= 45 ms, good <= 100 ms, window +/-200 ms). Higher is more forgiving, lower is stricter."));
         ImGui::SetNextItemWidth(200 * s);
         ImGui::SliderFloat(tr("Highway zoom"), &settings_.zoom, 0.5f, 2.5f, "%.2f");
@@ -897,6 +899,9 @@ void App::drawSummaryPopup() {
         if (tips == 0) tip(tr("Keep it up! Practice a few more times and go for three stars."));
         ImGui::PopTextWrapPos();
         ImGui::Separator();
+        bool hide = !settings_.showSummary;
+        if (ImGui::Checkbox(tr("Don't show this after each run"), &hide)) settings_.showSummary = !hide;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Turn it back on with the \"Summary\" chip"));
         const float bw = 120 * s;
         if (ImGui::Button(tr("Again"), ImVec2(bw, 0))) {
             practice_.stop();

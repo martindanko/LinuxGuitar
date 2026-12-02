@@ -73,6 +73,7 @@ void Analyzer::resetClock(uint64_t startFrame) {
     noiseFloor_ = -80.f;
     warmupUntil_ = startFrame + (uint64_t)Nc_ + (uint64_t)hop_;
     tunerN_ = tunerI_ = 0;
+    tunerValidAt_ = 0;
     tunerHz_.store(0);
     latest_.store(startFrame);
     std::lock_guard<std::mutex> lk(histMu_);
@@ -97,15 +98,41 @@ void Analyzer::threadMain() {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
             continue;
         }
-        uint64_t d = dropped_.load(std::memory_order_relaxed);
-        if (d != droppedSeen_) {  // ring overflow (rare): advance the clock past the lost samples
-            absPos_ += d - droppedSeen_;
-            while (nextHopEnd_ + hop_ <= absPos_) nextHopEnd_ += hop_;
-            droppedSeen_ = d;
+        if (dropped_.load(std::memory_order_relaxed) != droppedSeen_) {
+            realignAfterOverflow();
+            continue;
         }
         size_t n = ring_.read(buf.data(), std::min(avail, buf.size()));
         ingest(buf.data(), n);
     }
+}
+
+// Ring overflow: the samples that did not fit were the newest of a push, so they belong after everything still queued,
+// and anything pushed since comes after them. The reader cannot tell where in the queue the gap is, so the queued
+// samples are discarded too and the clock jumps over both: the next sample read is then exactly at
+// (samples consumed so far + discarded + dropped). The drop counter is read after the discard: a further drop
+// needs the ring to fill up again first, so it cannot belong to samples that were discarded. The history over the
+// gap is zeroed and onset detection warms up again, so no frame or onset is reported with a wrong timestamp.
+void Analyzer::realignAfterOverflow() {
+    const size_t discarded = ring_.readAvailable();
+    ring_.skip(discarded);
+    const uint64_t d = dropped_.load(std::memory_order_relaxed);
+    const uint64_t gap = (uint64_t)discarded + (d - droppedSeen_);
+    droppedSeen_ = d;
+    overflows_.fetch_add(1, std::memory_order_relaxed);
+    const uint64_t from = absPos_;
+    absPos_ += gap;
+    const uint64_t zeroFrom = absPos_ - std::min<uint64_t>(gap, hist_.size());
+    for (uint64_t i = std::max(from, zeroFrom); i < absPos_; ++i) hist_[i & histMask_] = 0.f;
+    while (nextHopEnd_ <= absPos_) nextHopEnd_ += hop_;  // keep the hop grid
+    // Analysis state from before the gap doesn't describe what comes after it
+    std::fill(prevLogMag_.begin(), prevLogMag_.end(), 0.f);
+    std::fill(odfHist_.begin(), odfHist_.end(), 0.f);
+    odfPrev1_ = odfPrev2_ = 0;
+    havePrevMag_ = false;
+    warmupUntil_ = absPos_ + (uint64_t)Nc_ + (uint64_t)hop_;
+    tunerN_ = 0;
+    tunerHz_.store(0.f, std::memory_order_relaxed);
 }
 
 void Analyzer::processOffline(const float* x, size_t n) {
@@ -268,6 +295,34 @@ void Analyzer::computeSpectrum(const float* x) {
     for (int k = 0; k <= N / 2; ++k) mag_[k] = std::sqrt(re_[k] * re_[k] + im_[k] * im_[k]) * norm;
 }
 
+// Share of the spectrum's energy (from half the pitch up to its 8th harmonic) that lies on multiples of f0. A string
+// is close to 1; noise, bells and other inharmonic sounds that still fool the period detector are much lower.
+float Analyzer::harmonicity(float f0) const {
+    // Each spectral peak (above 1% of the largest) is placed by parabolic interpolation and counts as harmonic when
+    // it is within 2% of a multiple of f0; the result is the harmonic peaks' share of all peaks' energy.
+    const int N = Nc_;
+    const float binHz = (float)fs_ / N;
+    const int k0 = std::max(2, (int)(0.5f * f0 / binHz)), k1 = std::min(N / 2 - 3, (int)(std::min(8.5f * f0, 6000.f) / binHz));
+    float mx = 0.f;
+    for (int k = k0; k <= k1; ++k) mx = std::max(mx, mag_[k]);
+    if (mx <= 0.f) return 0.f;
+    double total = 0, harm = 0;
+    for (int k = k0; k <= k1; ++k) {
+        const float m = mag_[k];
+        if (m < 0.01f * mx || m < mag_[k - 1] || m <= mag_[k + 1]) continue;
+        const float a = std::log(mag_[k - 1] + 1e-12f), b = std::log(m + 1e-12f), c = std::log(mag_[k + 1] + 1e-12f);
+        const float den = a - 2 * b + c;
+        const float d = std::fabs(den) > 1e-12f ? 0.5f * (a - c) / den : 0.f;
+        const float fp = (k + std::clamp(d, -0.5f, 0.5f)) * binHz;
+        double e = 0;
+        for (int j = k - 2; j <= k + 2; ++j) e += (double)mag_[j] * mag_[j];
+        total += e;
+        const float hN = std::max(1.f, std::round(fp / f0));
+        if (std::fabs(fp - hN * f0) <= 0.02f * hN * f0) harm += e;
+    }
+    return total > 0 ? (float)(harm / total) : 0.f;
+}
+
 void Analyzer::computeChroma(float* chroma) {
     const int N = Nc_;
     const int k0 = std::max(2, (int)(70.0 * N / fs_));
@@ -315,6 +370,27 @@ void Analyzer::computeSalience(float* sal) {
             acc += std::sqrt(m) / std::sqrt((float)h);
         }
         sal[i] = acc;
+    }
+}
+
+void Analyzer::computePeaks(float* pk) {
+    const int N = Nc_;
+    const float binHz = (float)fs_ / N;
+    const int k0 = std::max(2, (int)(35.f / binHz)), k1 = std::min(N / 2 - 2, (int)(8000.f / binHz));
+    float mx = 0.f;
+    for (int k = k0; k <= k1; ++k) mx = std::max(mx, mag_[k]);
+    for (int i = 0; i < AnalysisFrame::kPkN; ++i) pk[i] = 0.f;
+    if (mx <= 0.f) return;
+    for (int k = k0; k <= k1; ++k) {
+        const float m = mag_[k];
+        if (m < 1e-3f * mx || m < mag_[k - 1] || m <= mag_[k + 1]) continue;
+        // Parabolic interpolation on the log magnitude: the peak's frequency and height
+        const float a = std::log(mag_[k - 1] + 1e-12f), b = std::log(m + 1e-12f), c = std::log(mag_[k + 1] + 1e-12f);
+        const float den = a - 2 * b + c;
+        const float d = std::fabs(den) > 1e-12f ? std::clamp(0.5f * (a - c) / den, -0.5f, 0.5f) : 0.f;
+        const float f = (k + d) * binHz, h = std::exp(b - 0.25f * (a - c) * d);
+        const int s = (int)std::lround(hzToMidi(f)) - AnalysisFrame::kPkLo;
+        if (s >= 0 && s < AnalysisFrame::kPkN) pk[s] = std::max(pk[s], h);
     }
 }
 
@@ -381,19 +457,22 @@ void Analyzer::processHop() {
         computeSpectrum(win_.data());
         computeChroma(fr.chroma);
         computeSalience(fr.salience);
+        computePeaks(fr.peaks);
     }
 
     // ---- Tuner (median smoothing) ----
-    if (fr.f0 > 0 && fr.clarity > 0.85f) {
+    if (fr.f0 > 0 && fr.clarity > 0.85f && harmonicity(fr.f0) > kTunerHarmonicity) {
         tunerBuf_[tunerI_] = fr.f0;
         tunerI_ = (tunerI_ + 1) % 7;
         tunerN_ = std::min(tunerN_ + 1, 7);
+        const int n = std::clamp(tunerN_, 1, 7);
         float tmp[7];
-        std::copy(tunerBuf_, tunerBuf_ + tunerN_, tmp);
-        std::sort(tmp, tmp + tunerN_);
-        tunerHz_.store(tmp[tunerN_ / 2], std::memory_order_relaxed);
+        std::copy(tunerBuf_, tunerBuf_ + n, tmp);
+        std::sort(tmp, tmp + n);
+        tunerHz_.store(tmp[n / 2], std::memory_order_relaxed);
         tunerClarity_.store(fr.clarity, std::memory_order_relaxed);
-    } else if (rmsDb < gateDb) {
+        tunerValidAt_ = end;
+    } else if (rmsDb < gateDb || end > tunerValidAt_ + (uint64_t)(kTunerHoldSec * fs_)) {
         tunerN_ = 0;
         tunerHz_.store(0.f, std::memory_order_relaxed);
         tunerClarity_.store(0.f, std::memory_order_relaxed);

@@ -38,6 +38,7 @@ struct Settings {
     int countInBeats = 2;               // count-in clicks before a song starts
     int endBeats = 2;                   // beats after the last note before the run ends
     float tolerance = 1.f;
+    static constexpr float kToleranceMin = 0.6f, kToleranceMax = 1.6f;  // the judging tolerance slider's range
     float latencyOffsetMs = 0.f;
     float latencyPrevMs = 0.f;          // value before the last "line up timing" save, to revert to
     bool autoStart = true;
@@ -46,7 +47,10 @@ struct Settings {
     int beatsPerBar = 4;
     bool lane3d = false;                // Practice highway: 3D lane instead of the flat view
     bool fbShowSame = true;             // Fretboard tab: light up every note with the same name
-    bool fbAllNames = false;            // Fretboard tab: print every note's name on the board
+    bool fbAllNames = false;
+    bool showSummary = true;
+    int chordA = 5, chordB = 0;         // Chords tab: the pair to switch between (chordLibrary() indices)
+    bool chordRandom = false, chordBarre = false, chordSong = false;  // Chords tab: random next chord, barre chords included            // Practice: show the summary box when a run ends            // Fretboard tab: print every note's name on the board
     bool laneBoard = false;             // Practice highway: the fretboard view (overrides lane3d)
     // Phrase trainer
     int phraseStart = 50, phraseTarget = 100, phraseStep = 10, phraseGoal = 90, phraseClean = 1;

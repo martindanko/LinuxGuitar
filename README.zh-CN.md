@@ -194,9 +194,22 @@ src/ui/        Dear ImGui 界面
 src/scene/     3D 吉他场景 (OpenGL 3.3, GLSL, GLM): 琴颈和琴头、相机、材质、音符 (NoteAnimator, NoteRenderer); 练琴页的 3D 视图
 packaging/     安装用的桌面启动器、程序图标 (SVG; 各尺寸 PNG 用 scripts/render_icons.sh 生成) 和谱子文件类型
 src/common/    中英文界面 (i18n): 源码里是英文, 各模块的 I18nZh.cpp 是中文翻译表
-tests/         离线测试 (不需要声卡): test_common test_fx test_song test_analysis test_practice; test_engine 用真实声卡
+tests/         离线测试 (不需要声卡), 用 CTest 运行; test_engine 用真实声卡
+tools/         eval_guitarset: 在 GuitarSet 录音上测量单音和和弦的识别
 ```
 
 `cmake --build build -j && build/test_practice` —— 用合成的 "模拟玩家" 走完整个练琴流程 (节奏误差/错音/漏音/和弦/等待模式/循环).
+
+测试: `cmake --build build -j && ctest --test-dir build` 运行全部离线测试 (test_recognition: 八度错误、快速重复音、跑调和噪声;
+test_chordcheck: 每个内置和弦的正确、缺音、多音、闷音弦发声、按错一品). `test_engine` 需要 ALSA 声卡, 只有用
+`-DGS_HARDWARE_TESTS=ON` 配置时 CTest 才会运行它 (`ctest --test-dir build -L hardware`).
+
+真实录音上的识别率: 下载 [GuitarSet](https://zenodo.org/records/3371780) (CC BY 4.0), 用 `tools/guitarset_notes.py` 转换标注,
+再运行 `build/eval_guitarset NOTES_DIR AUDIO_DIR`.
+
+限制: 音高检测最低到 60 Hz, 支持标准调弦、降半音和 Drop D; 更低的调弦 (Drop C# 及以下、七弦、低音吉他) 不支持. 程序听到的是音高
+而不是琴弦: 指板页面显示的是最可能的把位; 如果另一根弦弹了低八度的同一个音, 和弦检查无法判断这个音是否缺失; 多余的音只在 E2 到和弦最高音以上一个八度之间检查.
+和弦页面里应该闷住的弦按扫弦后听到的全部声音判断 (上一个和弦留下的余音也算). 比约 -50 dBFS 更轻的扫弦听不出来 (页面会提示调大输入增益). 扫弦页面只判断节奏,
+听不出上扫还是下扫.
 
 许可: MIT. 第三方: [Dear ImGui](https://github.com/ocornut/imgui) (MIT), [GLM](https://github.com/g-truc/glm) (MIT). 内置曲目均为公有领域的传统旋律或原创练习.

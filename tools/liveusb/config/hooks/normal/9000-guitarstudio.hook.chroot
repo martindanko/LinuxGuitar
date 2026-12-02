@@ -1,0 +1,9 @@
+#!/bin/sh
+# Fail the build if the app is missing a library in the image
+set -e
+if ldd /usr/bin/guitarstudio | grep -q "not found"; then
+    ldd /usr/bin/guitarstudio | grep "not found" >&2
+    exit 1
+fi
+update-mime-database /usr/share/mime || true
+gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true

@@ -10,6 +10,7 @@
 
 #include "analysis/Analyzer.h"
 #include "audio/Engine.h"
+#include "practice/ChordCheck.h"
 #include "practice/PhraseTrainer.h"
 #include "practice/Practice.h"
 #include "song/Song.h"
@@ -32,7 +33,7 @@ struct AppOptions {
     float dpiScale = 1.f;  // UI scale suggested by the screen DPI
 };
 
-enum class Tab { Rack = 0, Practice, Tuner, Looper, Settings, Strum, Fretboard, Count };
+enum class Tab { Rack = 0, Practice, Tuner, Looper, Settings, Strum, Fretboard, Chords, Count };
 
 // Registers the Chinese catalog for UI strings (ui/I18nZh.cpp)
 void registerUiTranslations();
@@ -201,6 +202,29 @@ private:
     void drawFretboardTab();
     void listenFretboard();
     void fretboardKeys();
+    // Chords tab (ChordsTab.cpp): a chord-change drill, each strum checked string by string
+    void drawChordsTab();
+    void chordsKeys();
+    void chordsSetNow(int now, int next);
+    ChordChecker chordCheck_;
+    int chordNow_ = -1, chordNext_ = -1, chordTarget_ = 0, chordTuning_ = -1;
+    uint64_t chordSeen_ = 0;
+    ChordVerdict chordShown_;
+    double chordShownAt_ = -1e9, chordPassedAt_ = -1e9, chordQuietAt_ = -1e9;
+    std::string chordPassed_;
+    std::deque<double> chordChanges_;
+    int chordTotal_ = 0, chordStreak_ = 0;
+    // "From song": the loaded song's chord shapes and its changes in order
+    const ChordShape& chordShape(int i) const;
+    void chordsFromSong();
+    const void* songChordsFor_ = nullptr;
+    int songChordsTuning_ = -1;
+    std::vector<ChordShape> songChords_;      // for drawing; the targets are songChordData_'s pitches
+    std::deque<std::string> songChordNames_;  // ChordShape::name points into these
+    SongChords songChordData_;
+    int chordNowMidi_[6] = {-1, -1, -1, -1, -1, -1};  // the target pitches of the chord to play now
+    std::vector<int> songSeq_;                // songChords_ indices, one per change
+    int songPos_ = 0;
     struct HeardNote {
         int midi, string, fret;
         double at;

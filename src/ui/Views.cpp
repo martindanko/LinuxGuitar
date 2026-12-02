@@ -502,7 +502,7 @@ void App::drawSettings() {
         ImGui::SliderFloat(tr("Latency calibration"), &settings_.latencyOffsetMs, -100.f, 300.f, "%+.0f ms");
         HelpTip(tr("If you are always judged \"late\" although you feel on time, increase this (or decrease it in the opposite case). Usually keep 0."));
         ImGui::SetNextItemWidth(300 * s);
-        ImGui::SliderFloat(tr("Judging tolerance"), &settings_.tolerance, 0.6f, 1.6f, "%.2f");
+        ImGui::SliderFloat(tr("Judging tolerance"), &settings_.tolerance, Settings::kToleranceMin, Settings::kToleranceMax, "%.2f");
         ImGui::Checkbox(tr("Start automatically after importing a song"), &settings_.autoStart);
         ImGui::SetNextItemWidth(300 * s);
         ImGui::SliderInt(tr("Beats per bar (standalone metronome)"), &settings_.beatsPerBar, 1, 12);

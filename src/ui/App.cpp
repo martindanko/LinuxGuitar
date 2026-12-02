@@ -47,6 +47,7 @@ bool App::init() {
     analyzer_.setFrameCallback([this](const AnalysisFrame& f) {
         practice_.onAnalysisFrame(f);
         if (f.onset) strumOnsets_.push(f.onsetFrame);
+        chordCheck_.onFrame(f);
     });
 
     scanPresets();
@@ -607,6 +608,10 @@ void App::handleShortcuts() {
         fretboardKeys();
         return;
     }
+    if (tab_ == Tab::Chords) {
+        chordsKeys();
+        return;
+    }
     PracticeAudio& pa = practice_.audio();
     auto tl = practice_.timeline();
     if (ImGui::IsKeyPressed(ImGuiKey_Space, false) && tl) {
@@ -685,7 +690,7 @@ void App::frame() {
         auto ps = practice_.passes();
         if (!ps.empty()) {
             lastSummary_ = ps.back();
-            showSummary_ = true;
+            showSummary_ = settings_.showSummary;
             library_.recordScore(songPath_, lastSummary_.stats.score());
             // Per phrase; full-speed passes (without wait mode) also count toward each phrase's best
             practice_.snapshot(results_, stats_);
@@ -731,6 +736,7 @@ void App::frame() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.f * s, 10.f * s));
     ImGui::BeginChild("##content", ImVec2(0, 0), ImGuiChildFlags_AlwaysUseWindowPadding,
                       tab_ == Tab::Practice ? (ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse) : 0);
+    chordCheck_.setActive(tab_ == Tab::Chords);
     switch (tab_) {
         case Tab::Rack: drawRack(); break;
         case Tab::Practice: drawPractice(); break;
@@ -739,6 +745,7 @@ void App::frame() {
         case Tab::Settings: drawSettings(); break;
         case Tab::Strum: drawStrum(); break;
         case Tab::Fretboard: drawFretboardTab(); break;
+        case Tab::Chords: drawChordsTab(); break;
         default: break;
     }
     ImGui::EndChild();
@@ -901,7 +908,7 @@ void App::drawNav(float w) {
     };
     static const Item items[] = {{Tab::Rack, "Effects"}, {Tab::Practice, "Practice"}, {Tab::Tuner, "Tuner"},
                                  {Tab::Looper, "Looper"}, {Tab::Settings, "Settings"}, {Tab::Strum, "Strum"},
-                                 {Tab::Fretboard, "Fretboard"}};
+                                 {Tab::Fretboard, "Fretboard"}, {Tab::Chords, "Chords"}};
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::Dummy(ImVec2(0, 8 * s));
     for (const auto& it : items) {

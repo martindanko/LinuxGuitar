@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
@@ -55,7 +56,7 @@ std::vector<Field> fields(Settings& s) {
         I("strumPattern", s.strumPattern), B("strumMute", s.strumMute),
         I("strumTempo0", s.strumTempo[0]), I("strumTempo1", s.strumTempo[1]), I("strumTempo2", s.strumTempo[2]), I("strumTempo3", s.strumTempo[3]),
         I("strumBest0", s.strumBest[0]), I("strumBest1", s.strumBest[1]), I("strumBest2", s.strumBest[2]), I("strumBest3", s.strumBest[3]),
-        B("lane3d", s.lane3d), B("laneBoard", s.laneBoard), B("fbShowSame", s.fbShowSame), B("fbAllNames", s.fbAllNames), I("phraseStart", s.phraseStart), I("phraseTarget", s.phraseTarget),
+        B("lane3d", s.lane3d), B("laneBoard", s.laneBoard), B("fbShowSame", s.fbShowSame), B("fbAllNames", s.fbAllNames), B("showSummary", s.showSummary), I("chordA", s.chordA), I("chordB", s.chordB), B("chordRandom", s.chordRandom), B("chordBarre", s.chordBarre), B("chordSong", s.chordSong), I("phraseStart", s.phraseStart), I("phraseTarget", s.phraseTarget),
         I("phraseStep", s.phraseStep), I("phraseGoal", s.phraseGoal), I("phraseClean", s.phraseClean),
         S("lastSong", s.lastSong), S("lastPreset", s.lastPreset), B("showLibrary", s.showLibrary),
     };
@@ -85,6 +86,7 @@ bool Settings::load(const std::string& path) {
     uiScale = std::clamp(uiScale, 0.6f, 2.5f);
     language = std::clamp(language, 0, 1);
     speed = std::clamp(speed, 0.25f, 1.5f);
+    tolerance = std::isfinite(tolerance) ? std::clamp(tolerance, kToleranceMin, kToleranceMax) : 1.f;
     strumPattern = std::clamp(strumPattern, 0, 3);
     for (int& t : strumTempo) t = std::clamp(t, 40, 200);
     for (int& t : strumBest) t = std::clamp(t, 0, 200);

@@ -78,28 +78,20 @@ void App::drawFretboardView(ImVec2 size) {
             prev = d;
         }
 
-    // Fret window: the nut and 12 frets, or a 12-fret stretch around where the notes are
-    int maxF = 0, minF = 99;
-    for (int i : seq)
-        forNotes(*tl, tl->events[i], [&](const TimelineNote& n) {
-            maxF = std::max(maxF, n.fret);
-            if (n.fret > 0) minF = std::min(minF, n.fret);
-        });
-    const int span = 12;
-    int first = 1;
-    if (maxF > span) first = std::max(1, std::min(minF - 1, maxF - span + 1));
-    const int last = first + span - 1;
+    // The whole neck, nut to fret 22, a little wider towards the body as on a real guitar
+    const int first = 1, last = 22;
 
     // Layout: header (ring, title, "then"), the board, fret numbers, the timing strip
     const float headH = 64 * s, stripH = 46 * s, numH = 22 * s, pad = 16 * s;
     const float bx1 = q.x - pad;
     const float bottom = q.y - stripH - numH - 20 * s;                          // room for header and board
-    const float boardH = std::min(bottom - p.y - headH, 6 * 76 * s);           // not too tall in full screen
+    const float boardH = std::min(bottom - p.y - headH, 6 * 76 * s) * 0.72f;  // strings a little closer together           // not too tall in full screen
     const float hy = p.y + (bottom - p.y - headH - boardH) * 0.5f;             // header top: the pair is centred
     const float sh = boardH / 6.f, by0 = hy + headH + sh * 0.5f, by1 = by0 + 5 * sh;
-    const Board board = makeBoard(p.x + pad, bx1, by0, by1, first, last);
+    Board board = makeBoard(p.x + pad, bx1, by0, by1, first, last);
+    board.taper = 0.08f;
     auto fretX = [&](int f) { return board.fretX(f); };
-    auto strY = [&](int st) { return board.strY(st); };
+    auto strY = [&](int st, int f) { return board.strY(st, board.fretX(f)); };
 
     // Which strings the next note or chord uses (the rest are dimmed as it comes)
     bool used[6] = {};
@@ -120,7 +112,7 @@ void App::drawFretboardView(ImVec2 size) {
     drawBoard(dl, board, boardDim_, hotFret, p.x + pad);
 
     // ---- the dots: later notes first (faded, numbered), the next one last (big, on top)
-    const float R = std::min(sh * 0.42f, 20 * s);
+    const float R0 = std::min(sh * 0.42f, 20 * s);
     // Which steps land on each spot (string, fret); a spot is drawn once, as its earliest step
     std::vector<std::vector<int>> stepsAt(6 * 32);
     auto spot = [](const TimelineNote& n) { return n.string * 32 + std::clamp(n.fret, 0, 31); };
@@ -152,7 +144,8 @@ void App::drawFretboardView(ImVec2 size) {
             if (n.fret != 0 && (n.fret < first || n.fret > last)) return;
             const std::vector<int>& steps = stepsAt[spot(n)];
             if (steps.empty() || steps[0] != k) return;  // drawn as an earlier step
-            const ImVec2 c(fretX(n.fret), strY(n.string));
+            const ImVec2 c(fretX(n.fret), strY(n.string, n.fret));
+            const float R = n.fret > 0 ? std::min(R0, 0.48f * (board.wireX(n.fret) - board.wireX(n.fret - 1))) : R0;  // narrow frets high up
             const ImU32 col = stringColor(n.string);
             if (k == 0) {
                 const float pulse = holding ? 0.5f + 0.5f * std::sin((float)now * 6.f) : std::clamp(1.f - until / 1.4f, 0.f, 1.f);

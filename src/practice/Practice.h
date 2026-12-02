@@ -64,6 +64,8 @@ public:
     const PracticeAudio& audio() const { return audio_; }
 
     void loadSong(std::shared_ptr<const Song> song);  // UI thread
+    // A prebuilt timeline (evaluation tools: notes with exact times rather than a notated song)
+    void loadTimeline(std::shared_ptr<const SongTimeline> tl);
     std::shared_ptr<const SongTimeline> timeline() const;
     // Beats after the last note before a run ends (0 = at the end of the last bar). A change rebuilds the
     // timeline once the transport is stopped, or when the next run starts; never in the middle of a run.
@@ -85,6 +87,9 @@ public:
     void onAnalysisFrame(const AnalysisFrame& f);
 
     std::atomic<float> tolerance{1.f};        // judging tolerance: 0.6 strict .. 1.6 relaxed
+    // Pitch frames below this clarity are not used for single-note pitch matching (tests raise it above 1 to judge
+    // the way a weak or noisy attack without a pitch reading is judged)
+    std::atomic<float> pitchClarityMin{0.8f};
     std::atomic<float> latencyOffsetMs{0.f};  // user calibration offset
     double fs() const { return fs_; }
     int outputLatencyFrames() const { return outLatency_.load(std::memory_order_relaxed); }
@@ -100,6 +105,7 @@ private:
         float midi, clarity, rmsDb;
         float chroma[12];
         float sal[AnalysisFrame::kSalN];
+        float pk[AnalysisFrame::kPkN];
     };
     struct Pending {
         int ev;
@@ -114,7 +120,11 @@ private:
     void closePasses();
     bool matchOnset(const DetOnset& o, int ev, float& detMidi, float& chordScore) const;
     bool legatoCheck(int ev, uint64_t lo, uint64_t hi, uint64_t& at, float& detMidi) const;
+    bool chordNotesPresent(uint64_t onset, uint64_t cutoff, int ev) const;
+    bool salienceAfter(uint64_t onset, uint64_t cutoff, float* after) const;
     bool salienceCheck(uint64_t onset, uint64_t cutoff, int expected, int& detected) const;
+    bool salienceBefore(uint64_t onset, float* before) const;
+    bool octaveOk(uint64_t onset, uint64_t cutoff, int ev, int expected, bool belowOnly = false) const;
     float chromaSim(const float* chroma, const std::vector<int>& midis) const;
     void resetResultsFrom(double pos, double to = 1e18);
     int countJudged(double from, double to) const;

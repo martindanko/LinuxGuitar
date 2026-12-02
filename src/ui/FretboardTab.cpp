@@ -18,7 +18,7 @@ using namespace ui;
 
 namespace {
 
-constexpr int kLastFret = 15;
+constexpr int kLastFret = 22;
 constexpr double kTrailSec = 6.0;  // how long a played note stays on the board
 constexpr size_t kTrailMax = 10;
 
@@ -54,7 +54,7 @@ void App::listenFretboard() {
     if (heardCandFrames_ < 3 || (n == heardLast_ && !repluck)) return;
     if (heardPaused_) return;
 
-    // Where it was most likely played: the place nearest the hand (frets 0..15); ties go to the lower fret
+    // Where it was most likely played: the place nearest the hand (frets 0..22); ties go to the lower fret
     const int* open = openPitches(settings_.tuning);
     int bestS = -1, bestF = 0;
     float bestCost = 1e9f;
@@ -131,9 +131,10 @@ void App::drawFretboardTab() {
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float histH = 56 * s, numH = 28 * s;
-    const float boardH = std::min(avail.y - histH - numH - 24 * s, 6 * 84 * s);
+    const float boardH = std::min(avail.y - histH - numH - 24 * s, 6 * 84 * s) * 0.72f;  // strings a little closer together
     const float sh = boardH / 6.f, y0 = p.y + sh * 0.5f + 8 * s;
-    const Board board = makeBoard(p.x + 8 * s, p.x + avail.x - 12 * s, y0, y0 + 5 * sh, 1, kLastFret);
+    Board board = makeBoard(p.x + 8 * s, p.x + avail.x - 12 * s, y0, y0 + 5 * sh, 1, kLastFret);
+    board.taper = 0.08f;  // a little wider towards the body, as on a real neck
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::Dummy(ImVec2(avail.x, boardH + numH + 16 * s));
 
@@ -150,8 +151,9 @@ void App::drawFretboardTab() {
     for (auto& [n, a] : trail) hot[n->fret] = true;
     drawBoard(dl, board, dim, hot, p.x + 8 * s);
 
-    const float R = std::min(sh * 0.40f, 19 * s);
-    auto at = [&](int st, int f) { return ImVec2(board.fretX(f), board.strY(st)); };
+    const float R0 = std::min(sh * 0.40f, 19 * s);
+    auto Rf = [&](int f) { return f > 0 ? std::min(R0, 0.48f * (board.wireX(f) - board.wireX(f - 1))) : R0; };  // narrow frets high up
+    auto at = [&](int st, int f) { return ImVec2(board.fretX(f), board.strY(st, board.fretX(f))); };
     auto label = [&](ImVec2 c, float size, ImU32 col, const char* t) {
         const ImVec2 ts = boldFont()->CalcTextSizeA(size, FLT_MAX, 0, t);
         dl->AddText(boldFont(), size, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), col, t);
@@ -163,8 +165,8 @@ void App::drawFretboardTab() {
                 const ImVec2 c = at(st, f);
                 const char* nm = pitchClassName(open[st] + f);
                 const bool sharp = nm[1] == '#';
-                dl->AddCircleFilled(c, R * 0.72f, IM_COL32(16, 12, 10, 190), 24);
-                label(c, R * (sharp ? 0.72f : 0.95f), IM_COL32(230, 230, 236, sharp ? 170 : 235), nm);
+                dl->AddCircleFilled(c, Rf(f) * 0.72f, IM_COL32(16, 12, 10, 190), 24);
+                label(c, Rf(f) * (sharp ? 0.72f : 0.95f), IM_COL32(230, 230, 236, sharp ? 170 : 235), nm);
             }
     // Every note with the same name as the last one, in any octave
     if (settings_.fbShowSame && last)
@@ -172,16 +174,16 @@ void App::drawFretboardTab() {
             for (int f = 0; f <= kLastFret; ++f)
                 if ((open[st] + f) % 12 == last->midi % 12 && !(st == last->string && f == last->fret)) {
                     const ImVec2 c = at(st, f);
-                    dl->AddCircleFilled(c, R * 0.62f, withAlpha(P.accent, 0.30f), 24);
-                    dl->AddCircle(c, R * 0.62f, withAlpha(P.accent, 0.85f), 24, 2 * s);
-                    label(c, R * 0.62f, IM_COL32(255, 240, 220, 230), pitchClassName(open[st] + f));
+                    dl->AddCircleFilled(c, Rf(f) * 0.62f, withAlpha(P.accent, 0.30f), 24);
+                    dl->AddCircle(c, Rf(f) * 0.62f, withAlpha(P.accent, 0.85f), 24, 2 * s);
+                    label(c, Rf(f) * 0.62f, IM_COL32(255, 240, 220, 230), pitchClassName(open[st] + f));
                 }
     // The other places the last note (the same pitch) could have been played
     if (last)
         for (int st = 0; st < 6; ++st) {
             const int f = last->midi - open[st];
             if (f < 0 || f > kLastFret || (st == last->string && f == last->fret)) continue;
-            dl->AddCircle(at(st, f), R * 0.85f, withAlpha(stringColor(st), 0.75f), 28, 2.5f * s);
+            dl->AddCircle(at(st, f), Rf(f) * 0.85f, withAlpha(stringColor(st), 0.75f), 28, 2.5f * s);
         }
     // The trail: older notes faded, the newest bright with a glow
     for (size_t k = 0; k < trail.size(); ++k) {
@@ -192,9 +194,9 @@ void App::drawFretboardTab() {
         const ImU32 col = stringColor(n.string);
         if (newest) {
             const float pulse = std::clamp(1.f - (float)(now - n.at) / 0.6f, 0.f, 1.f);
-            dl->AddCircleFilled(c, R * (1.4f + 0.5f * pulse), withAlpha(col, 0.22f + 0.3f * pulse), 32);
+            dl->AddCircleFilled(c, Rf(n.fret) * (1.4f + 0.5f * pulse), withAlpha(col, 0.22f + 0.3f * pulse), 32);
         }
-        const float r = R * (newest ? 1.f : 0.8f);
+        const float r = Rf(n.fret) * (newest ? 1.f : 0.8f);
         if (n.fret == 0) dl->AddCircle(c, r * 0.85f, withAlpha(col, a), 32, 4 * s);
         else {
             dl->AddCircleFilled(c, r, withAlpha(col, newest ? 1.f : 0.25f + 0.6f * a), 32);

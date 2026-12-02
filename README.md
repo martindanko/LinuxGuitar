@@ -243,12 +243,37 @@ src/scene/     3D guitar scene (OpenGL 3.3, GLSL, GLM): neck and headstock, came
                NoteRenderer); the Practice tab's 3D view
 packaging/     desktop entry, app icon (SVG; PNG sizes from scripts/render_icons.sh) and song file types for install.sh
 src/common/    shared helpers, including i18n: source strings are English, each module's I18nZh.cpp holds the Chinese catalog
-tests/         offline tests (no sound card needed): test_common test_fx test_song test_analysis test_practice;
-               test_engine uses the real card
+tests/         offline tests (no sound card needed), run by CTest; test_engine uses the real card
+tools/         eval_guitarset: note and chord recognition measured on the GuitarSet recordings
 ```
 
-`cmake --build build -j && build/test_practice` runs the whole practice flow with a synthesized "simulated player" (timing
-errors / wrong notes / missed notes / chords / wait mode / loops).
+Tests: `cmake --build build -j && ctest --test-dir build` runs the offline tests:
+
+- `test_practice`: the whole practice flow with a synthesized "simulated player" (timing errors, wrong notes, missed
+  notes, chords, wait mode, loops)
+- `test_recognition`: single notes an octave or two off, with and without a pitch reading and with weak attacks; fast
+  repeated notes with the first attack missing; detuned and noisy notes
+- `test_chordcheck`: every built-in chord played right, with a tone missing, with an extra note, with muted strings
+  ringing, and with each note a fret sharp or flat, at strict, default and relaxed tolerance
+- `test_analysis`: pitch, onsets, chroma, analysis-thread overflow and the tuner on noisy and inharmonic input
+
+`test_engine` needs the ALSA device, so CTest only runs it when configured with `-DGS_HARDWARE_TESTS=ON`
+(`ctest --test-dir build -L hardware`).
+
+Recognition on real recordings: download [GuitarSet](https://zenodo.org/records/3371780) (CC BY 4.0; `annotation.zip`
+and `audio_mono-pickup_mix.zip`), convert the annotations with `tools/guitarset_notes.py ANN_DIR NOTES_DIR`, then run
+`build/eval_guitarset NOTES_DIR AUDIO_DIR`. It reports, per kind of event and per style, how often an attack is found,
+how often its pitch is judged right, timing, and how often a note moved a semitone is still accepted.
+
+Limits: pitch detection goes down to 60 Hz, which covers standard tuning, half step down and drop D; lower tunings
+(drop C# and below, 7-string, baritone, bass) are not supported. The app hears pitches, not strings: the Fretboard tab
+places each note at its most likely position, and chord checking can't tell a note missing when another string plays
+it an octave lower. Chord checking looks for wrong or extra notes from E2 up to an octave above the chord's top note
+(higher, the low strings' upper partials would read as notes); below G3 a note a semitone from a chord note can't be
+told apart by its fundamental. On the Chords tab, strings that should be silent are judged on everything heard after
+the strum, so a string still ringing from the previous chord counts; one left for a second or more under a new strum
+may have died away too far to be noticed. Strums quieter than about -50 dBFS aren't picked out at all (the tab asks
+for more input gain). The Strum tab judges timing only; it can't hear whether a strum went down or up.
 
 ### Translations
 

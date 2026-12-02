@@ -1,5 +1,11 @@
 #pragma once
 // Real-time guitar signal analysis (own thread, not the audio thread):
+// Range: pitch detection goes down to 60 Hz and salience starts at C2 (65.4 Hz), which covers the tunings the app
+// offers (standard, half step down: Eb2 77.8 Hz, drop D: D2 73.4 Hz). Lower tunings (drop C# and below, B standard,
+// 7-string, baritone, bass) are not supported: their lowest notes fall outside both.
+// Backlog: if this thread falls behind by more than the ring holds (~5.5 s), the samples that don't fit are dropped;
+// the clock then skips over them and over what was still queued (see realignAfterOverflow), so timestamps stay right
+// and that stretch of audio is simply not analysed.
 //   - pitch: McLeod Pitch Method (NSDF), ~43 ms window, one frame every ~5.3 ms
 //   - onsets: log spectral flux + adaptive threshold, refined to ~1.3 ms with short-time energy
 //   - pitch-class energy (chroma) for chord recognition
@@ -34,6 +40,11 @@ struct AnalysisFrame {
     // interval makes single-pitch detection report a virtual fundamental).
     static constexpr int kSalLo = 36, kSalN = 56;
     float salience[kSalN] = {};
+    // Peak spectrum by semitone (MIDI kPkLo..kPkLo+kPkN-1): the magnitude of the strongest spectral peak whose
+    // interpolated frequency is nearest that semitone, 0 = no peak. Unlike salience it doesn't smear into neighbouring
+    // semitones, so chord checking uses it to tell which notes (and which of their harmonics) are really there.
+    static constexpr int kPkLo = 28, kPkN = 100;
+    float peaks[kPkN] = {};
 };
 
 struct PitchPoint {
@@ -74,6 +85,12 @@ public:
     float noiseDb() const { return noiseDb_.load(std::memory_order_relaxed); }
     float currentMidi() const { return curMidi_.load(std::memory_order_relaxed); }
     uint64_t latestFrame() const { return latest_.load(std::memory_order_acquire); }
+    uint64_t droppedSamples() const { return dropped_.load(std::memory_order_relaxed); }
+    uint64_t overflowCount() const { return overflows_.load(std::memory_order_relaxed); }
+    // The tuner forgets its reading when no valid pitch has been seen for this long while the input stays loud
+    // (noise, a muted or inharmonic sound); a short dropout in between keeps it steady
+    static constexpr double kTunerHoldSec = 0.25;
+    static constexpr float kTunerHarmonicity = 0.6f;  // share of energy on the harmonics needed for a tuner reading
     double sampleRate() const { return fs_; }
     int hopSize() const { return hop_; }
     int pitchWindow() const { return W_; }
@@ -88,12 +105,15 @@ public:
 private:
     void threadMain();
     void ingest(const float* x, size_t n);
+    void realignAfterOverflow();
     void processHop();
     float mpm(const float* x, int W, float& clarity);
     float onsetFlux(const float* x);
     void computeSpectrum(const float* x);           // 4096-point (48 kHz) Hann magnitude spectrum -> mag_
     void computeChroma(float* chroma);
+    float harmonicity(float f0) const;  // needs computeSpectrum() for this hop
     void computeSalience(float* sal);
+    void computePeaks(float* pk);
     uint64_t refineOnset(uint64_t searchStart, uint64_t searchEnd);
     void copyLast(float* dst, int n, uint64_t endAbs) const;
 
@@ -101,6 +121,7 @@ private:
     int hop_ = 256, W_ = 2048, Nf_ = 1024, Nc_ = 4096;
     SpscRing<float> ring_;
     std::atomic<uint64_t> dropped_{0};
+    std::atomic<uint64_t> overflows_{0};
     std::atomic<bool> run_{false};
     std::thread th_;
     std::function<void(const AnalysisFrame&)> cb_;
@@ -129,6 +150,7 @@ private:
     // Tuner
     float tunerBuf_[7] = {};
     int tunerN_ = 0, tunerI_ = 0;
+    uint64_t tunerValidAt_ = 0;  // the last hop with a valid tuner pitch
     std::atomic<float> tunerHz_{0}, tunerClarity_{0}, levelDb_{-120}, noiseDb_{-90}, curMidi_{-1};
     std::atomic<uint64_t> latest_{0};
 

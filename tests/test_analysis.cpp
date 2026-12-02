@@ -2,7 +2,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 #include <random>
+#include <thread>
 #include <vector>
 
 #include "analysis/Analyzer.h"
@@ -278,6 +280,106 @@ static void testChords() {
     CHECK(correct >= nC - 1, "chords recognized %d/%d", correct, nC);
 }
 
+// Ring overflow on the real analysis thread: audio pushed while the thread isn't running overflows the ring (a
+// pluck sits in the part that stays queued); then the thread starts and a second pluck follows. Every reported
+// onset must be at a real pluck position, hops stay on the hop grid, and the clock afterwards matches the total
+// number of samples pushed (queued + dropped + new).
+static void testOverflow() {
+    std::printf("== Ring overflow ==\n");
+    Analyzer an;
+    an.configure(FS);
+    std::mutex mu;
+    std::vector<uint64_t> onsets, hops;
+    an.setFrameCallback([&](const AnalysisFrame& f) {
+        std::lock_guard<std::mutex> lk(mu);
+        hops.push_back(f.hopEnd);
+        if (f.onset) onsets.push_back(f.onsetFrame);
+    });
+    std::mt19937 rng(7);
+    const size_t lenA = (1u << 18) + (size_t)FS;  // one second more than the ring holds
+    std::vector<float> a(lenA, 0.f);
+    addPluck(a, 24000, 196.0, 0.3f, 2.0, rng);  // in the queued part
+    const size_t lenB = (size_t)(3 * FS), plB = (size_t)FS;
+    std::vector<float> b(lenB, 0.f);
+    addPluck(b, plB, 330.0, 0.3f, 1.5, rng);
+    const uint64_t truePluck = lenA + plB;
+    for (size_t i = 0; i < lenA; i += 256) an.push(a.data() + i, (int)std::min<size_t>(256, lenA - i));
+    CHECK(an.droppedSamples() > 0, "the ring did not overflow");
+    an.start();
+    for (size_t i = 0; i < lenB; i += 256) {
+        an.push(b.data() + i, (int)std::min<size_t>(256, lenB - i));
+        if (i % 4096 == 0) std::this_thread::sleep_for(std::chrono::microseconds(500));
+    }
+    for (int k = 0; k < 400 && an.latestFrame() + 512 < lenA + lenB; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    an.stop();
+    std::lock_guard<std::mutex> lk(mu);
+    CHECK(an.overflowCount() == 1, "overflows handled: %llu", (unsigned long long)an.overflowCount());
+    CHECK(an.latestFrame() + 512 >= lenA + lenB && an.latestFrame() <= lenA + lenB, "clock after overflow %llu, expected ~%zu",
+          (unsigned long long)an.latestFrame(), lenA + lenB);
+    bool grid = true, rising = true;
+    for (size_t i = 0; i < hops.size(); ++i) {
+        grid &= hops[i] % 256 == 0;
+        if (i) rising &= hops[i] > hops[i - 1];
+    }
+    CHECK(grid && rising, "hops off the grid or out of order");
+    int atB = 0;
+    for (uint64_t o : onsets) {
+        const double dMs = ((double)o - (double)truePluck) / FS * 1000.0;
+        const double dA = ((double)o - 24000.0) / FS * 1000.0;
+        if (std::fabs(dMs) < 5.0) ++atB;
+        else CHECK(std::fabs(dA) < 5.0, "onset at %llu is not at a pluck (%.1f ms from the one after the overflow)",
+                   (unsigned long long)o, dMs);
+    }
+    CHECK(atB == 1, "pluck after the overflow detected %d times", atB);
+    std::printf("  dropped %llu samples, %zu onsets, pluck after the overflow found %d time(s)\n",
+                (unsigned long long)an.droppedSamples(), onsets.size(), atB);
+}
+
+// The tuner must not keep showing the last pitch while the input stays loud but has no clear pitch
+static void testTunerHold() {
+    std::printf("== Tuner hold ==\n");
+    std::mt19937 rng(3);
+    std::normal_distribution<float> N(0.f, 1.f);
+    auto run = [&](const char* what, auto gen) {
+        Analyzer an;
+        an.configure(FS);
+        std::vector<float> x((size_t)(2.5 * FS), 0.f);
+        addPluck(x, 0, 110.0, 0.4f, 1.0, rng);
+        const size_t from = (size_t)FS;
+        for (size_t i = from; i < x.size(); ++i) x[i] = gen(i - from);
+        const size_t step = 256;
+        float atPluck = 0, shortly = 0, later = 0;
+        for (size_t i = 0; i < x.size(); i += step) {
+            an.processOffline(x.data() + i, std::min(step, x.size() - i));
+            const size_t e = i + step;
+            if (e == (size_t)(0.8 * FS) / step * step) atPluck = an.tunerHz();
+            if (e == (from + (size_t)(0.08 * FS)) / step * step) shortly = an.tunerHz();
+        }
+        later = an.tunerHz();
+        std::printf("  %-26s pluck %.1f Hz, 80 ms later %.1f Hz, 1.5 s later %.1f Hz\n", what, atPluck, shortly, later);
+        CHECK(std::fabs(atPluck - 110.f) < 1.f, "%s: tuner %.1f Hz during the pluck", what, atPluck);
+        CHECK(later == 0.f, "%s: tuner still shows %.1f Hz", what, later);
+        return shortly;
+    };
+    // The harmonicity gate must not turn real strings away
+    // ... including the lowest strings of the tunings the app offers (drop D: D2 73.4 Hz, half step down: Eb2 77.8 Hz)
+    for (double f : {73.42, 77.78, 82.41, 110.0, 146.83, 196.0, 246.94, 329.63, 659.26}) {
+        Analyzer an;
+        an.configure(FS);
+        std::vector<float> x((size_t)(0.8 * FS), 0.f);
+        addPluck(x, 0, f, 0.4f, 0.8, rng);
+        an.processOffline(x.data(), x.size());
+        CHECK(std::fabs(an.tunerHz() - f) < 0.01 * f, "tuner reads %.1f Hz for a %.1f Hz string", an.tunerHz(), f);
+    }
+    // A short dropout keeps the reading (within the hold time)
+    const float s = run("white noise", [&](size_t) { return 0.05f * N(rng); });
+    CHECK(s == 0.f || std::fabs(s - 110.f) < 1.f, "white noise: %.1f Hz right after the pluck", s);
+    run("inharmonic partials", [&](size_t i) {
+        const double t = i / FS;
+        return (float)(0.1 * (std::sin(2 * M_PI * 233.0 * t) + std::sin(2 * M_PI * 377.7 * t) + std::sin(2 * M_PI * 611.3 * t)));
+    });
+}
+
 int main() {
     testPitch();
     std::printf("== Onset detection ==\n");
@@ -289,6 +391,8 @@ int main() {
     testOnsets(-8, -60, 0.4, false, "loud, noise -60 dB");
     testFalsePositives();
     testChords();
+    testOverflow();
+    testTunerHold();
     std::printf(g_fail ? "\n%d check(s) FAILED\n" : "\nAll tests passed\n", g_fail);
     return g_fail ? 1 : 0;
 }

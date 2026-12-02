@@ -1,4 +1,5 @@
 #include "practice/Practice.h"
+#include "practice/ChordCheck.h"
 
 #include <algorithm>
 #include <cmath>
@@ -36,7 +37,10 @@ void Practice::prepare(double fs, int outputLatencyFrames) {
 }
 
 void Practice::loadSong(std::shared_ptr<const Song> song) {
-    auto tl = SongTimeline::build(std::move(song), endBeats_);
+    loadTimeline(SongTimeline::build(std::move(song), endBeats_));
+}
+
+void Practice::loadTimeline(std::shared_ptr<const SongTimeline> tl) {
     {
         std::lock_guard<std::mutex> lk(mu_);
         tl_ = tl;
@@ -198,20 +202,7 @@ void Practice::applyResult(int ev, const EventResult& r, int pass) {
     live_.frame = lastFrame_;
 }
 
-float Practice::chromaSim(const float* chroma, const std::vector<int>& midis) const {
-    float t[12] = {};
-    for (int m : midis) {
-        t[m % 12] += 1.f;
-        t[(m + 7) % 12] += 0.35f;  // 3rd harmonic
-        t[(m + 4) % 12] += 0.15f;  // 5th harmonic
-    }
-    float n = 0, sim = 0;
-    for (int i = 0; i < 12; ++i) n += t[i] * t[i];
-    n = std::sqrt(n);
-    if (n <= 0) return 0.f;
-    for (int i = 0; i < 12; ++i) sim += t[i] / n * chroma[i];
-    return sim;
-}
+float Practice::chromaSim(const float* chroma, const std::vector<int>& midis) const { return chordChromaSim(chroma, midis); }
 
 // Pitch (median) and pitch classes after an onset, using only analysis frames that contain neither the previous
 // nor the next note; then compare with the expected notes.
@@ -233,7 +224,7 @@ bool Practice::matchOnset(const DetOnset& o, int ev, float& detMidi, float& chor
     float ch[12] = {};
     for (const auto& p : pframes_) {
         if (p.frame >= o.frame + halfW + ms3 && p.frame + halfW <= cutoff && p.frame <= o.frame + ms250 && p.midi > 0 &&
-            p.clarity > 0.8f && np < 64)
+            p.clarity > pitchClarityMin.load(std::memory_order_relaxed) && np < 64)
             pit[np++] = p.midi;
         if (p.hopEnd >= o.frame + Nc && p.hopEnd <= o.frame + Nc + ms200 &&
             (cutoff == UINT64_MAX || p.hopEnd <= cutoff + (uint64_t)(0.01 * fs_))) {
@@ -245,7 +236,7 @@ bool Practice::matchOnset(const DetOnset& o, int ev, float& detMidi, float& chor
     if (np == 0)
         for (const auto& p : pframes_)
             if (p.frame >= o.frame + (uint64_t)(0.012 * fs_) && p.frame <= std::min(cutoff, o.frame + ms200) && p.midi > 0 &&
-                p.clarity > 0.8f && np < 64)
+                p.clarity > pitchClarityMin.load(std::memory_order_relaxed) && np < 64)
                 pit[np++] = p.midi;
     if (nc == 0)
         for (const auto& p : pframes_)
@@ -269,18 +260,24 @@ bool Practice::matchOnset(const DetOnset& o, int ev, float& detMidi, float& chor
     if (mids.empty()) return false;
     if (mids.size() == 1) {
         const int e = mids[0];
-        if (np >= 2 && std::fabs(midi - (float)e) <= 0.5f) {
+        // None of the routes below can tell octaves apart reliably on their own: the period detector can lock onto
+        // twice the frequency of a low note whose fundamental and odd harmonics are weak, a note an octave down has
+        // the expected note among its harmonics, and chroma is pitch class only. So every route needs the octave check.
+        // The period detector's slip is upwards (it reads a low note an octave or two up), so its own reading only needs
+        // the octaves below checked, and on stronger evidence (see octaveOk)
+        const bool octave = octaveOk(o.frame, cutoff, ev, e);
+        if (np >= 2 && std::fabs(midi - (float)e) <= 0.5f && octaveOk(o.frame, cutoff, ev, e, /*belowOnly=*/true)) {
             detMidi = midi;
             return true;
         }
         // Single-pitch detection disagrees: other strings may still ring (forming an interval) -> check whether
         // the expected note's salience rose clearly after the onset
         int det = -1;
-        if (salienceCheck(o.frame, cutoff, e, det)) {
+        if (octave && salienceCheck(o.frame, cutoff, e, det)) {
             detMidi = (float)e;
             return true;
         }
-        if (np < 2 && nc > 0) {
+        if (octave && np < 2 && nc > 0) {
             chordScore = chromaSim(ch, mids);
             if (chordScore >= 0.85f) {
                 detMidi = (float)e;
@@ -297,8 +294,142 @@ bool Practice::matchOnset(const DetOnset& o, int ev, float& detMidi, float& chor
     detMidi = np >= 2 ? midi : -1.f;
     if (nc == 0) return false;
     chordScore = chromaSim(ch, mids);
-    const float thr = 0.86f - 0.06f * tolerance.load(std::memory_order_relaxed);
-    return chordScore >= thr;
+    const float thr = chordMatchThreshold(tolerance.load(std::memory_order_relaxed));
+    if (chordScore < thr) return false;
+    return chordNotesPresent(o.frame, cutoff, ev);
+}
+
+// Per-note chord check: note names alone (chroma) let a chord with one string a semitone off pass, because most of its
+// pitch classes still match. The shared per-string chord check (practice/ChordCheck.h). A song's chord only says which strings to play, so
+// strings it leaves out aren't checked for ringing here; the Chords tab checks them.
+bool Practice::chordNotesPresent(uint64_t onset, uint64_t cutoff, int ev) const {
+    constexpr int N = AnalysisFrame::kPkN;
+    // The same windows as salienceAfter / salienceBefore, on the peak spectrum
+    float after[N] = {}, before[N] = {}, added[N];
+    int na = 0, nb = 0;
+    const uint64_t Nc = (uint64_t)an_.chromaWindow();
+    const uint64_t post = (uint64_t)(0.12 * fs_), pre = (uint64_t)(0.08 * fs_), eps = (uint64_t)(0.004 * fs_);
+    const uint64_t cut = cutoff == UINT64_MAX ? UINT64_MAX : cutoff + (uint64_t)(0.01 * fs_);
+    for (const auto& p : pframes_) {
+        if (p.hopEnd >= onset + Nc && p.hopEnd <= onset + Nc + post && p.hopEnd <= cut) {
+            for (int i = 0; i < N; ++i) after[i] += p.pk[i];
+            ++na;
+        }
+        if (p.hopEnd + pre >= onset && p.hopEnd <= onset + eps) {
+            for (int i = 0; i < N; ++i) before[i] += p.pk[i];
+            ++nb;
+        }
+    }
+    if (na == 0) {  // very fast changes: partly overlapping windows
+        const uint64_t hi = std::min(onset + (uint64_t)(0.2 * fs_), cutoff == UINT64_MAX ? UINT64_MAX : cutoff + Nc / 2);
+        for (const auto& p : pframes_)
+            if (p.hopEnd >= onset + (uint64_t)(0.045 * fs_) && p.hopEnd <= hi) {
+                for (int i = 0; i < N; ++i) after[i] += p.pk[i];
+                ++na;
+            }
+    }
+    if (na == 0) return true;  // nothing to compare: leave it to chroma
+    for (int i = 0; i < N; ++i) {
+        after[i] /= (float)na;
+        if (nb) before[i] /= (float)nb;
+    }
+    chordAddedSpectrum(after, nb ? before : nullptr, added);
+    int expected[6] = {-1, -1, -1, -1, -1, -1};
+    const TimelineEvent& e = tl_->events[ev];
+    for (int k = 0; k < e.noteCount; ++k) {
+        const TimelineNote& n = tl_->notes[e.firstNote + k];
+        if (n.playable() && n.string >= 0 && n.string < 6) expected[n.string] = n.midi;
+    }
+    return checkChordNotes(ChordSpectra{after, added}, expected, nullptr, tolerance.load(std::memory_order_relaxed)).pass;
+}
+
+bool Practice::salienceAfter(uint64_t onset, uint64_t cutoff, float* after) const {
+    constexpr int N = AnalysisFrame::kSalN;
+    int na = 0;
+    const uint64_t Nc = (uint64_t)an_.chromaWindow();
+    const uint64_t post = (uint64_t)(0.12 * fs_);
+    const uint64_t cut = cutoff == UINT64_MAX ? UINT64_MAX : cutoff + (uint64_t)(0.01 * fs_);
+    for (const auto& p : pframes_)
+        if (p.hopEnd >= onset + Nc && p.hopEnd <= onset + Nc + post && p.hopEnd <= cut) {
+            for (int i = 0; i < N; ++i) after[i] += p.sal[i];
+            ++na;
+        }
+    if (na == 0) {
+        const uint64_t hi = std::min(onset + (uint64_t)(0.2 * fs_), cutoff == UINT64_MAX ? UINT64_MAX : cutoff + Nc / 2);
+        for (const auto& p : pframes_)
+            if (p.hopEnd >= onset + (uint64_t)(0.045 * fs_) && p.hopEnd <= hi) {
+                for (int i = 0; i < N; ++i) after[i] += p.sal[i];
+                ++na;
+            }
+    }
+    if (na)
+        for (int i = 0; i < N; ++i) after[i] /= (float)na;
+    return na > 0;
+}
+
+bool Practice::salienceBefore(uint64_t onset, float* before) const {
+    constexpr int N = AnalysisFrame::kSalN;
+    int nb = 0;
+    const uint64_t pre = (uint64_t)(0.08 * fs_), eps = (uint64_t)(0.004 * fs_);
+    for (const auto& p : pframes_)
+        if (p.hopEnd + pre >= onset && p.hopEnd <= onset + eps) {  // analysis window ends before the onset
+            for (int i = 0; i < N; ++i) before[i] += p.sal[i];
+            ++nb;
+        }
+    if (nb)
+        for (int i = 0; i < N; ++i) before[i] /= (float)nb;
+    return nb > 0;
+}
+
+// The expected note against the notes one and two octaves either side, in what the pluck added (salience after it
+// minus before it, so a note still ringing doesn't count). Played an octave down, the expected note's bin is filled by
+// the lower note's harmonics but the lower note's own bin is stronger; played an octave up, the expected bin only
+// gets every other harmonic, so the upper note's bin wins.
+bool Practice::octaveOk(uint64_t onset, uint64_t cutoff, int ev, int expected, bool belowOnly) const {
+    constexpr int lo = AnalysisFrame::kSalLo, N = AnalysisFrame::kSalN;
+    const int e = expected - lo;
+    if (e < 0 || e >= N) return true;  // outside the salience range: no evidence either way
+    float after[N] = {}, before[N] = {};
+    if (!salienceAfter(onset, cutoff, after)) return true;
+    const bool haveBefore = salienceBefore(onset, before);
+    float d[N];
+    for (int i = 0; i < N; ++i) d[i] = std::max(0.f, after[i] - (haveBefore ? before[i] : 0.f));
+    // The same note plucked again while it still rings: the new attack adds mostly bright upper harmonics (or little
+    // at all), which would look like the octave above, so judge everything sounding instead (the pitch that rings is
+    // the one being judged)
+    bool repeated = d[e] < 0.25f * after[e];
+    if (ev > 0)
+        for (int m : tl_->expectedMidis(ev - 1)) repeated |= m == expected;
+    if (repeated) std::copy(after, after + N, d);
+    if (d[e] <= 0.f) return false;
+    // The notes before and after this one may still ring or already sound in the windows (fast passages): an octave
+    // that is one of them is not held against this note
+    auto neighbour = [&](int midi) {
+        for (int k : {ev - 1, ev + 1})
+            if (k >= 0 && k < (int)tl_->events.size())
+                for (int m : tl_->expectedMidis(k))
+                    if (m == midi) return true;
+        return false;
+    };
+    // How strong an octave's bin may be, relative to the expected note's, when the expected note is what was played.
+    // Measured on the reference synth: right notes give about 0.25 / 0.5 below and up to 1.1 above; a note played two /
+    // one octave down gives 0.9 or more, one / two octaves up 1.45 / 2 or more.
+    static constexpr struct {
+        int off;
+        float maxRatio;
+    } kOct[] = {{-24, 0.6f}, {-12, 0.75f}, {12, 1.3f}, {24, 1.5f}};
+    for (const auto& k : kOct) {
+        const int j = e + k.off;
+        if (belowOnly && k.off > 0) continue;
+        // The period detector's own reading is only overruled on clearer evidence than the other routes need: on
+        // GuitarSet, the fallback routes' limits turned away 2-6% of right notes there while catching almost no octave
+        // errors (the detector rarely slips onto the expected note); 1.3x keeps that cost under 1% and still catches a
+        // low note with weak odd harmonics read an octave up (tests/test_recognition)
+        constexpr float kDirect = 1.3f;
+        const float lim = belowOnly ? k.maxRatio * kDirect : k.maxRatio;
+        if (j >= 0 && j < N && d[j] > lim * d[e] && !neighbour(j + lo)) return false;
+    }
+    return true;
 }
 
 bool Practice::salienceCheck(uint64_t onset, uint64_t cutoff, int expected, int& detected) const {
@@ -374,6 +505,22 @@ void Practice::finalize(int ev, uint64_t E, int pass) {
     const auto& e = tl_->events[ev];
     const double tol = std::clamp((double)tolerance.load(std::memory_order_relaxed), 0.5, 2.0);
     const uint64_t win = (uint64_t)(std::clamp(0.2 * tol, 0.1, 0.35) * fs_);
+    // An onset belongs to whichever event it is nearer: the search stops halfway to the previous and the next judged
+    // event, so with fast notes (whose windows overlap) an event can't take the next one's attack
+    double lo = (double)E - (double)win, hi = (double)E + (double)win;
+    {
+        const double spf = fs_ / std::max(0.05, (double)audio_.speed.load(std::memory_order_relaxed));  // frames per song second
+        for (int k = ev - 1; k >= 0; --k)
+            if (tl_->events[k].judged) {
+                if (tl_->events[k].time < e.time) lo = std::max(lo, (double)E - 0.5 * (e.time - tl_->events[k].time) * spf);
+                break;
+            }
+        for (int k = ev + 1; k < (int)tl_->events.size(); ++k)
+            if (tl_->events[k].judged) {
+                if (tl_->events[k].time > e.time) hi = std::min(hi, (double)E + 0.5 * (tl_->events[k].time - e.time) * spf);
+                break;
+            }
+    }
     int best = -1;
     double bestScore = -1e18;
     bool bestOk = false;
@@ -382,7 +529,7 @@ void Practice::finalize(int ev, uint64_t E, int pass) {
         const DetOnset& o = onsets_[i];
         if (o.claimed) continue;
         double d = (double)o.frame - (double)E;
-        if (std::fabs(d) > (double)win) continue;
+        if ((double)o.frame < lo || (double)o.frame >= hi) continue;
         float dm, cs;
         bool ok = matchOnset(o, ev, dm, cs);
         double score = (ok ? 1e9 : 0.0) - std::fabs(d);
@@ -517,6 +664,7 @@ void Practice::onAnalysisFrame(const AnalysisFrame& f) {
     pf.rmsDb = f.rmsDb;
     std::copy(f.chroma, f.chroma + 12, pf.chroma);
     std::copy(f.salience, f.salience + AnalysisFrame::kSalN, pf.sal);
+    std::copy(f.peaks, f.peaks + AnalysisFrame::kPkN, pf.pk);
     pframes_.push_back(pf);
     const uint64_t keep = (uint64_t)(6.0 * fs_);
     while (!pframes_.empty() && pframes_.front().hopEnd + keep < f.hopEnd) pframes_.pop_front();

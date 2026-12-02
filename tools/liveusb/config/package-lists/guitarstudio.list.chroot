@@ -1,0 +1,30 @@
+# The kiosk: a one-app Wayland compositor (cage), with Xwayland as a fallback for SDL
+cage
+xwayland
+# Graphics
+libgl1-mesa-dri
+libegl1
+libgl1
+# Sound: PipeWire with its PulseAudio and ALSA layers; USB audio interfaces work without drivers
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+alsa-utils
+dbus-user-session
+# What the app links against
+libsdl2-2.0-0
+libasound2t64
+libpulse0
+libdbus-1-3
+zlib1g
+# Hardware support on as many PCs as possible
+firmware-linux
+firmware-misc-nonfree
+firmware-amd-graphics
+firmware-realtek
+firmware-iwlwifi
+firmware-intel-sound
+firmware-sof-signed
+# Login and power-off
+sudo
