@@ -1,5 +1,6 @@
 #pragma once
 // Application: wires up the audio engine, analysis, practice and song library, and draws the whole UI.
+#include <future>
 #include <imgui.h>
 
 #include <deque>
@@ -75,7 +76,8 @@ private:
     void drawNav(float w);
     void drawRack();
     void drawFxCard(int idx, float cardW, float cardH);
-    float fxCardHeight(const Effect& fx, float cardW) const;
+    float fxCardHeight(int idx, float cardW) const;
+    std::string fxFileText(int idx) const;
     void drawAddFxPopup();
     void drawPractice();
     void drawLibrary(float w);
@@ -164,7 +166,21 @@ private:
     char presetName_[128] = {0};
     bool addFxOpen_ = false;
     int addFxInsertAt_ = -1;
+    bool deviceLostShown_ = false;  // the "sound card disconnected" message has been shown
     int irTargetSlot_ = -1;  // id of the effect waiting for the IR file dialog
+    // NAM captures loading on worker threads (see loadCaptureAsync)
+    struct CaptureLoad {
+        struct Result {
+            std::unique_ptr<Effect> fx;
+            std::string err;
+        };
+        uint64_t slotId = 0;
+        std::string path;
+        std::future<Result> result;
+    };
+    std::vector<CaptureLoad> captureLoads_;
+    void loadCaptureAsync(uint64_t slotId, const std::string& path);
+    void pollCaptureLoads();
 
     // Practice
     std::shared_ptr<Song> song_;

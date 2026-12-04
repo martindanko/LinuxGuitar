@@ -14,7 +14,8 @@ namespace gs {
 
 namespace {
 std::string alsaErr(const char* what, int r) { return std::string(what) + ": " + snd_strerror(r); }
-inline float clamp1(float x) { return x > 1.f ? 1.f : (x < -1.f ? -1.f : x); }
+// NaN fails every comparison, so it is caught by the last test and becomes silence instead of a full-scale click
+inline float clamp1(float x) { return x > 1.f ? 1.f : (x >= -1.f ? x : (x < -1.f ? -1.f : 0.f)); }
 }  // namespace
 
 bool AlsaDuplex::setupHw(snd_pcm_t* pcm, bool playback, unsigned& rate, unsigned& period, unsigned bufFrames,

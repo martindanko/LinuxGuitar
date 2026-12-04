@@ -92,5 +92,8 @@ std::unique_ptr<Effect> makeDelay();
 std::unique_ptr<Effect> makeReverb();
 std::unique_ptr<Effect> makeOctaver();
 std::unique_ptr<Effect> makeVolume();
+#ifdef GS_WITH_NAM
+std::unique_ptr<Effect> makeNamCapture();  // src/fx/nam/NamCapture.cpp
+#endif
 
 }  // namespace gs::fx

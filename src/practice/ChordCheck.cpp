@@ -291,6 +291,10 @@ int ChordChecker::setTarget(const int midi[6], const int open[6]) {
 void ChordChecker::onFrame(const AnalysisFrame& f) {
     if (!active_.load(std::memory_order_relaxed)) return;
     std::lock_guard<std::mutex> lk(mu_);
+    if (!frames_.empty() && f.hopEnd < frames_.back().hopEnd) {  // the clock went back (audio restarted): start over
+        frames_.clear();
+        pending_ = 0;
+    }
     Fr fr;
     fr.hopEnd = f.hopEnd;
     fr.rmsDb = f.rmsDb;

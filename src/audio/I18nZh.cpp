@@ -51,6 +51,8 @@ void registerAudioTranslations() {
         {"Unknown effect: %s", "未知效果器: %s"},
         {"%s has no parameter %s", "%s 没有参数 %s"},
         {"Failed to load IR: %s", "IR 加载失败: %s"},
+        {"Failed to load capture: %s", "采样加载失败: %s"},
+        {"The sound card was disconnected", "声卡已断开"},
         // PulseBridge
         {"PulseAudio (pactl) not found; system audio passthrough unavailable", "未检测到 PulseAudio (pactl), 系统声音直通不可用"},
         {"Failed to create the virtual output", "创建虚拟输出失败"},

@@ -29,6 +29,11 @@ const std::vector<Entry>& entries() {
         {{"cabinet", "Cabinet", FxCategory::Cabinet,
           "Simulates the speaker cabinet so distortion isn't harsh. Put it after the amp; WAV impulse responses can be loaded too."},
          makeCabinet},
+#ifdef GS_WITH_NAM
+        {{"namcapture", "NAM Capture", FxCategory::Amp,
+          "A Neural Amp Modeler capture of a real pedal, amp or preamp (.nam file, e.g. from TONE3000). Add it more than once for a pedal into an amp."},
+         makeNamCapture},
+#endif
         {{"eq", "EQ", FxCategory::EQ, "Seven-band graphic EQ for fine-tuning lows, mids and highs."}, makeEq},
         {{"wah", "Wah", FxCategory::Filter, "A sweeping filter that says \"wah\". Auto mode follows your picking dynamics."}, makeWah},
         {{"chorus", "Chorus", FxCategory::Modulation,

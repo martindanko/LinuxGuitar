@@ -62,6 +62,16 @@ public:
     virtual bool loadFile(const std::string& path, std::string& err);
     virtual std::string fileLabel() const { return {}; }
     virtual std::string filePath() const { return {}; }
+    // Take over a file already loaded into `loaded`, a separate effect of the same type that a worker thread created,
+    // prepared and loaded (so slow loads don't freeze the UI). UI thread; returns false if not supported.
+    virtual bool adoptFile(Effect& loaded) { (void)loaded; return false; }
+    // What kind of file it takes (picks the button text, file dialog and drop handling in the UI)
+    enum class FileKind : uint8_t { IR, Capture };
+    virtual FileKind fileKind() const { return FileKind::IR; }
+    // A plain-English warning about the loaded file (e.g. a sample-rate mismatch); empty when all is well
+    virtual std::string fileWarning() const { return {}; }
+    // True when the loaded file already includes a speaker cabinet (so a Cabinet effect after it doubles up)
+    virtual bool includesCabinet() const { return false; }
 
     // Optional meters for the UI (e.g. compressor gain reduction in dB, gate opening 0..1).
     // Names of dB-valued meters contain "dB".

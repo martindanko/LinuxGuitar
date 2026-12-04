@@ -128,7 +128,17 @@ public:
     // not played must stay silent). Returns the target id.
     int setTarget(const int midi[6], const int open[6]);
     void setTolerance(float t) { tol_.store(clampTolerance(t), std::memory_order_relaxed); }
-    void setActive(bool on) { active_.store(on, std::memory_order_relaxed); }
+    // Frames are only collected while active; turning it on starts from a clean history
+    void setActive(bool on) {
+        if (on && !active_.exchange(true, std::memory_order_relaxed)) reset();
+        else if (!on) active_.store(false, std::memory_order_relaxed);
+    }
+    // Forget collected frames and any strum waiting to be judged (the frame clock restarts with the audio)
+    void reset() {
+        std::lock_guard<std::mutex> lk(mu_);
+        frames_.clear();
+        pending_ = 0;
+    }
     void onFrame(const AnalysisFrame& f);
     ChordVerdict latest() const {
         std::lock_guard<std::mutex> lk(mu_);

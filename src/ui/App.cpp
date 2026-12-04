@@ -1,3 +1,4 @@
+#include <future>
 #include "ui/App.h"
 
 #include <limits.h>
@@ -134,7 +135,10 @@ void App::startAudio() {
     cfg.outputSink = settings_.outputDevice;
     engine_.attachAnalyzer(&analyzer_);
     engine_.attachPractice(&practice_.audio());
-    engine_.onPrepare = [this](double fs, int, int outLat) { practice_.prepare(fs, outLat); };
+    engine_.onPrepare = [this](double fs, int, int outLat) {
+        practice_.prepare(fs, outLat);
+        chordCheck_.reset();  // the frame clock starts again from 0
+    };
     engine_.simInput = [this](float* L, float* R, int n, uint64_t) {
         practice_.audio().renderDemoInput(L, n);
         std::memcpy(R, L, sizeof(float) * (size_t)n);
@@ -268,6 +272,12 @@ void App::pollDevices() {
     const int x = engine_.xruns();
     if (x > lastXruns_ + 2) xrunWarnUntil_ = ImGui::GetTime() + 8.0;
     lastXruns_ = x;
+    if (engine_.deviceLost() && !deviceLostShown_) {
+        deviceLostShown_ = true;
+        toast(tr("The sound card was disconnected. Plug it back in, then press \"Apply and restart audio\" in Settings."), true);
+    } else if (!engine_.deviceLost()) {
+        deviceLostShown_ = false;
+    }
 }
 
 void App::syncPractice() {
@@ -407,17 +417,79 @@ void App::pasteSong() {
     if (openSong(dst, settings_.autoStart)) toast(tr("Song imported from the clipboard"));
 }
 
+// NAM captures take a moment to load (parse, build, prewarm), so a worker loads each into a spare effect and the
+// card adopts it when ready; the window keeps drawing meanwhile
+void App::loadCaptureAsync(uint64_t slotId, const std::string& path) {
+    const double rate = engine_.sampleRate();
+    const int maxBlock = std::max(engine_.period(), 16);
+    CaptureLoad job;
+    job.slotId = slotId;
+    job.path = path;
+    job.result = std::async(std::launch::async, [path, rate, maxBlock]() {
+        CaptureLoad::Result r;
+        r.fx = createEffect("namcapture");
+        if (!r.fx) return r;
+        r.fx->prepare(rate, maxBlock);
+        if (!r.fx->loadFile(path, r.err)) r.fx.reset();
+        return r;
+    });
+    captureLoads_.push_back(std::move(job));
+    toast(std::string(tr("Loading capture: ")) + baseName(path));
+}
+
+void App::pollCaptureLoads() {
+    for (size_t i = 0; i < captureLoads_.size();) {
+        CaptureLoad& job = captureLoads_[i];
+        if (job.result.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            ++i;
+            continue;
+        }
+        CaptureLoad::Result r = job.result.get();
+        FxSlot* slot = nullptr;
+        for (auto& s : engine_.chain())
+            if (s->id == job.slotId) slot = s.get();
+        if (!r.fx) toast(std::string(tr("Capture load failed: ")) + r.err, true);
+        else if (!slot) {}  // the card was removed while loading
+        else if (slot->fx->adoptFile(*r.fx)) toast(std::string(tr("Capture loaded: ")) + baseName(job.path));
+        else toast(std::string(tr("Capture load failed: ")) + baseName(job.path), true);
+        captureLoads_.erase(captureLoads_.begin() + (long)i);
+    }
+}
+
 void App::onDropFile(const std::string& path) {
     std::string e = extLower(path);
     if (e == ".wav") {
         for (auto& s : engine_.chain())
-            if (s->fx->acceptsFile()) {
+            if (s->fx->acceptsFile() && s->fx->fileKind() == Effect::FileKind::IR) {
                 std::string err;
                 if (s->fx->loadFile(path, err)) toast(std::string(tr("Cabinet IR loaded: ")) + baseName(path));
                 else toast(std::string(tr("IR load failed: ")) + err, true);
                 return;
             }
         toast(tr("That is a WAV file: add a \"Cabinet\" effect to the chain first, then drop the IR file"), true);
+        return;
+    }
+    if (e == ".nam") {  // a NAM capture: into the first empty capture slot, else the first capture, else a new one
+        FxSlot* target = nullptr;
+        for (auto& s : engine_.chain())
+            if (s->fx->fileKind() == Effect::FileKind::Capture && s->fx->acceptsFile()) {
+                if (s->fx->filePath().empty()) { target = s.get(); break; }
+                if (!target) target = s.get();
+            }
+        if (!target) {  // add one, just before the Cabinet if there is one
+            int at = -1;
+            for (size_t i = 0; i < engine_.chain().size(); ++i)
+                if (std::strcmp(engine_.chain()[i]->fx->typeId(), "cabinet") == 0) {
+                    at = (int)i;
+                    break;
+                }
+            target = engine_.addEffect("namcapture", at);
+            if (!target) {
+                toast(std::any_of(effectTypes().begin(), effectTypes().end(), [](const EffectTypeInfo& t) { return t.typeId == "namcapture"; }) ? tr("Too many effects (24 at most)") : tr("This build of Guitar Studio can't load NAM captures"), true);
+                return;
+            }
+        }
+        loadCaptureAsync(target->id, path);
         return;
     }
     if (e == ".preset") {
@@ -672,12 +744,17 @@ void App::frame() {
         } else if (kind == FileDialog::IR) {
             for (auto& s : engine_.chain())
                 if ((int)s->id == irTargetSlot_) {
+                    if (s->fx->fileKind() == Effect::FileKind::Capture) {
+                        loadCaptureAsync(s->id, path);
+                        break;
+                    }
                     std::string err;
                     if (s->fx->loadFile(path, err)) toast(std::string(tr("IR loaded: ")) + baseName(path));
                     else toast(std::string(tr("IR load failed: ")) + err, true);
                 }
         }
     }
+    pollCaptureLoads();
     if (autoPlayAt_ > 0 && ImGui::GetTime() >= autoPlayAt_) {
         autoPlayAt_ = -1;
         if (opt_.phrase > 0) startTrainer(opt_.phrase - 1);

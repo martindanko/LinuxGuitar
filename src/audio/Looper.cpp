@@ -6,14 +6,24 @@
 namespace gs {
 
 void Looper::prepare(double fs, double maxSeconds) {
+    const size_t cap = (size_t)(fs * maxSeconds);
+    // An audio restart at the same sample rate (e.g. after changing a device setting) keeps a recorded loop, stopped
+    const bool keep = fs == fs_ && cap == cap_ && len_ > 0 && (state_ == Playing || state_ == Overdubbing || state_ == Stopped);
     fs_ = fs;
-    cap_ = (size_t)(fs * maxSeconds);
-    bufL_.assign(cap_, 0.f);
-    bufR_.assign(cap_, 0.f);
-    len_ = pos_ = 0;
-    state_ = Empty;
-    state_pub_.store(Empty);
-    len_pub_.store(0);
+    if (keep) {
+        state_ = Stopped;
+        pos_ = 0;
+    } else {
+        cap_ = cap;
+        bufL_.assign(cap_, 0.f);
+        bufR_.assign(cap_, 0.f);
+        len_ = pos_ = 0;
+        state_ = Empty;
+    }
+    fade_ = 0.f;
+    cmd_.store(0);
+    state_pub_.store(state_);
+    len_pub_.store((float)(len_ / fs_));
     pos_pub_.store(0);
 }
 
@@ -75,7 +85,7 @@ void Looper::process(const float* inL, const float* inR, float* L, float* R, int
             bufL_[pos_] = bufL_[pos_] * 0.98f + inL[i];  // fade old layers slightly so overdubs don't keep growing
             bufR_[pos_] = bufR_[pos_] * 0.98f + inR[i];
         }
-        if (playing && ++pos_ >= len_) pos_ = 0;
+        if (++pos_ >= len_) pos_ = 0;  // also while fading out after Stop, so the fade plays the loop, not one sample
     }
     state_pub_.store(state_, std::memory_order_relaxed);
     len_pub_.store((float)((state_ == Recording ? pos_ : len_) / fs_), std::memory_order_relaxed);

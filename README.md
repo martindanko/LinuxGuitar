@@ -154,13 +154,21 @@ E4/8 F#4 G4 A4                          # note names work too; the fretboard pos
 
 ## 5. Effects
 
-18 effects and 10 presets (the first one, "Practice Clean", is the default):
+19 effects and 10 presets (the first one, "Practice Clean", is the default):
 
 ![Effects page](docs/effects.png)
 
 Noise Gate · Compressor · Boost · Overdrive (TS) · Distortion (RAT) · Fuzz · Amp (clean / crunch / high gain / metal, with a
 real tone stack) · Cabinet (5 built-in models + WAV impulse responses) · 7-band EQ · Wah (manual / auto / LFO) · Chorus ·
-Flanger · Phaser · Tremolo · Delay (digital / analog / ping-pong, tempo sync) · Reverb (room / hall / plate) · Octaver · Volume
+Flanger · Phaser · Tremolo · Delay (digital / analog / ping-pong, tempo sync) · Reverb (room / hall / plate) · Octaver · Volume ·
+NAM Capture
+
+- **NAM Capture** runs a [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerCore) capture (`.nam`) of a
+  real pedal, amp or preamp, for example one downloaded from [TONE3000](https://www.tone3000.com). Click "Load capture..."
+  or drop a `.nam` file onto the window. The card shows what the file says it is (pedal, amp, amp + cab...), takes that
+  colour, and plays it at an even level. Add it twice for a pedal into an amp, and put a Cabinet with an IR after an amp
+  capture. Captures of drive pedals, amps and preamps work; delay, reverb and modulation can't be captured this way, so
+  use the built-in effects for those. A full-size capture uses about 8% of one core.
 
 - Knobs: drag up/down (Shift for fine control), mouse wheel, double-click to reset. Drag a card title to reorder; the power
   button bypasses an effect (click-free crossfade).
@@ -245,6 +253,7 @@ packaging/     desktop entry, app icon (SVG; PNG sizes from scripts/render_icons
 src/common/    shared helpers, including i18n: source strings are English, each module's I18nZh.cpp holds the Chinese catalog
 tests/         offline tests (no sound card needed), run by CTest; test_engine uses the real card
 tools/         eval_guitarset: note and chord recognition measured on the GuitarSet recordings
+third_party/   Dear ImGui, GLM and NeuralAmpModelerCore (with Eigen and nlohmann/json), fetched by scripts/fetch_deps.sh
 ```
 
 Tests: `cmake --build build -j && ctest --test-dir build` runs the offline tests:
@@ -282,5 +291,5 @@ registers its Chinese catalog at startup (`src/*/I18nZh.cpp`). Song data uses `E
 All catalogs share one table keyed by the English text, so one English string must always have the same Chinese translation;
 conflicts are reported on stderr at startup.
 
-License: MIT. Third party: [Dear ImGui](https://github.com/ocornut/imgui) (MIT), [GLM](https://github.com/g-truc/glm) (MIT). The built-in songs are public-domain
+License: MIT. Third party: [Dear ImGui](https://github.com/ocornut/imgui) (MIT), [GLM](https://github.com/g-truc/glm) (MIT), [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT) with [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) and [nlohmann/json](https://github.com/nlohmann/json) (MIT). The built-in songs are public-domain
 traditional melodies or original exercises.

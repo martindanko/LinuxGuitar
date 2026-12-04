@@ -65,6 +65,8 @@ public:
     bool start(const EngineConfig& cfg);
     void stop();
     bool running() const { return running_.load(); }
+    // The sound card went away while running (e.g. a USB interface was unplugged); cleared by the next start()
+    bool deviceLost() const { return deviceLost_.load(); }
     EngineStatus status() const;
     void attachAnalyzer(Analyzer* a) { analyzer_ = a; }
     void attachPractice(PracticeAudio* p) { practice_ = p; }
@@ -145,6 +147,9 @@ private:
     void simMain();
     void processBlock(const float* inL, const float* inR, float* L, float* R, int n);
     void publishChain();
+    void restartCard(unsigned prefill, int& failedStarts);
+    bool cardGone(int err, int failedStarts);
+    std::atomic<bool> deviceLost_{false};
     void allocBuffers(int maxBlock);
 
     EngineConfig cfg_;

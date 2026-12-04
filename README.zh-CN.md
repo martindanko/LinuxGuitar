@@ -120,13 +120,19 @@ E4/8 F#4 G4 A4                          # 也可以直接写音名, 自动选把
 
 ## 5. 效果器
 
-18 种效果器, 10 个预设 (第一个 "练习清音" 是默认):
+19 种效果器, 10 个预设 (第一个 "练习清音" 是默认):
 
 ![效果器页面](docs/effects-zh.png)
 
 噪声门 · 压缩 · 提升 · 过载 (TS) · 失真 (RAT) · 法兹 · 音箱 (清音/微过载/高增益/金属, 真实音色堆栈) · 箱体
 (5 种内置 + 可加载 WAV 格式的 IR) · 7 段均衡 · 哇音 (手动/自动/LFO) · 合唱 · 镶边 · 移相 · 颤音 · 延迟 (数字/模拟/乒乓,
-可同步节拍) · 混响 (房间/大厅/板式) · 八度 · 音量
+可同步节拍) · 混响 (房间/大厅/板式) · 八度 · 音量 · NAM 采样
+
+- **NAM 采样** 运行真实效果器、音箱或前级的 [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerCore)
+  采样 (`.nam`), 例如从 [TONE3000](https://www.tone3000.com) 下载的. 点 "加载采样..." 或把 `.nam` 文件拖到窗口上. 卡片会显示
+  文件自带的类型 (效果器/音箱/音箱 + 箱体...) 并用对应颜色, 音量自动统一. 添加两个就是效果器接音箱; 音箱采样后面接一个
+  加载 IR 的箱体. 过载类效果器、音箱和前级都可以采样; 延迟、混响和调制类无法这样采样, 请用内置效果. 一个标准大小的采样
+  CPU 占用约 8% 单核.
 
 - 旋钮: 上下拖动 (Shift 微调)、滚轮、双击恢复默认. 拖动卡片标题改变顺序, 电源键旁通 (无爆音交叉淡化).
 - 失真类全部 4 倍过采样 (低延迟 IIR 半带滤波器), 一整条效果链 CPU 占用约 2% 单核.
@@ -186,7 +192,7 @@ E4/8 F#4 G4 A4                          # 也可以直接写音名, 自动选把
 
 ```
 src/audio/     ALSA 全双工 + 自动校准, 设备预留 (D-Bus), rtkit, 声卡混音器, PulseAudio 直通, 引擎, 循环器
-src/dsp/ fx/   DSP 基础 (双二阶/过采样/延迟线/音色堆栈/WAV) 与 18 种效果器, 预设
+src/dsp/ fx/   DSP 基础 (双二阶/过采样/延迟线/音色堆栈/WAV) 与 19 种效果器, 预设
 src/analysis/  音高 (McLeod)、起音 (对数谱通量)、音级、谐波显著度
 src/practice/  走带 (采样级精确, 等待模式/循环/变速), 评分器, 拨弦合成器 (示范音), 节拍器
 src/song/      谱子模型与导入 (gtab / ASCII / MusicXML / MIDI / Guitar Pro 3-7), 自动把位, 和弦库
@@ -212,4 +218,4 @@ test_chordcheck: 每个内置和弦的正确、缺音、多音、闷音弦发声
 和弦页面里应该闷住的弦按扫弦后听到的全部声音判断 (上一个和弦留下的余音也算). 比约 -50 dBFS 更轻的扫弦听不出来 (页面会提示调大输入增益). 扫弦页面只判断节奏,
 听不出上扫还是下扫.
 
-许可: MIT. 第三方: [Dear ImGui](https://github.com/ocornut/imgui) (MIT), [GLM](https://github.com/g-truc/glm) (MIT). 内置曲目均为公有领域的传统旋律或原创练习.
+许可: MIT. 第三方: [Dear ImGui](https://github.com/ocornut/imgui) (MIT), [GLM](https://github.com/g-truc/glm) (MIT), [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT), 以及它用到的 [Eigen](https://eigen.tuxfamily.org) (MPL 2.0) 和 [nlohmann/json](https://github.com/nlohmann/json) (MIT). 内置曲目均为公有领域的传统旋律或原创练习.

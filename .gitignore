@@ -5,3 +5,4 @@ third_party/glm/
 .cache/
 /compile_commands.json
 tools/liveusb/out/
+third_party/nam/

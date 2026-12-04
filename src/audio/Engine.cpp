@@ -1,3 +1,4 @@
+#include <cerrno>
 #include "audio/Engine.h"
 
 #include <fcntl.h>
@@ -72,6 +73,7 @@ bool Engine::outputLimited(double withinSec) const {
 }
 
 bool Engine::start(const EngineConfig& cfg) {
+    deviceLost_.store(false);
     stop();
     cfg_ = cfg;
     EngineStatus st;
@@ -235,16 +237,18 @@ void Engine::audioMain() {
         status_.error = tr("Failed to start the sound card");
     }
     const unsigned maxGrow = prefill + (unsigned)(3e-3 * rate_);  // xrun adaptation adds at most 3 ms
+    int failedStarts = 0;
     const double periodSec = (double)period_ / rate_;
     float avg = 0.f, peak = 0.f;
     while (running_.load(std::memory_order_relaxed)) {
         int r = alsa_.readPeriod(inL_.data(), inR_.data());
         if (r < 0) {
+            if (cardGone(r, failedStarts)) break;
             noteXrun();
             // On an xrun grow the prefill a little (+0.25 ms each); it settles quickly
             prefill = std::min({prefill + std::max(12u, (unsigned)(0.25e-3 * rate_)), maxGrow, alsa_.maxPrefill()});
             prefill_.store(prefill);
-            if (!alsa_.start(prefill)) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            restartCard(prefill, failedStarts);
             continue;
         }
         const double t0 = nowSec();
@@ -252,10 +256,11 @@ void Engine::audioMain() {
         const double t1 = nowSec();
         r = alsa_.writePeriod(outL_.data(), outR_.data());
         if (r < 0) {
+            if (cardGone(r, failedStarts)) break;
             noteXrun();
             prefill = std::min({prefill + std::max(12u, (unsigned)(0.25e-3 * rate_)), maxGrow, alsa_.maxPrefill()});
             prefill_.store(prefill);
-            if (!alsa_.start(prefill)) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            restartCard(prefill, failedStarts);
         }
         const float load = (float)((t1 - t0) / periodSec);
         avg += 0.01f * (load - avg);
@@ -266,6 +271,27 @@ void Engine::audioMain() {
     alsa_.stop();
 }
 
+// After a failed read/write: restart the card, counting failures in a row (a card that has gone keeps failing)
+void Engine::restartCard(unsigned prefill, int& failedStarts) {
+    if (alsa_.start(prefill)) {
+        failedStarts = 0;
+        return;
+    }
+    ++failedStarts;
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+}
+
+// True when the sound card has gone (unplugged): ALSA says so, or it hasn't restarted for about two seconds. Then the
+// audio thread stops instead of retrying forever, and the UI tells the user.
+bool Engine::cardGone(int err, int failedStarts) {
+    const bool gone = err == -ENODEV || err == -ESHUTDOWN || err == -EBADFD || err == -ENOTTY || failedStarts >= 100;
+    if (!gone) return false;
+    deviceLost_.store(true);
+    std::lock_guard<std::mutex> lk(statusMu_);
+    status_.error = tr("The sound card was disconnected");
+    return true;
+}
+
 void Engine::captureOnlyLoop() {
     if (!alsa_.start(0)) {
         std::lock_guard<std::mutex> lk(statusMu_);
@@ -273,10 +299,12 @@ void Engine::captureOnlyLoop() {
     }
     const double periodSec = (double)period_ / rate_;
     float avg = 0.f, peak = 0.f;
+    int failedStarts = 0;
     while (running_.load(std::memory_order_relaxed)) {
-        if (alsa_.readPeriod(inL_.data(), inR_.data()) < 0) {
+        if (const int r = alsa_.readPeriod(inL_.data(), inR_.data()); r < 0) {
+            if (cardGone(r, failedStarts)) break;
             noteXrun();
-            if (!alsa_.start(0)) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            restartCard(0, failedStarts);
             continue;
         }
         const double t0 = nowSec();
@@ -549,7 +577,9 @@ bool Engine::loadPreset(const PresetData& p, std::string* warnings) {
         s->fx->bypassed.store(st.bypass);
         if (!st.file.empty() && s->fx->acceptsFile()) {
             std::string err;
-            if (!s->fx->loadFile(st.file, err) && warnings) *warnings += strf(tr("Failed to load IR: %s"), err.c_str()) + "\n";
+            if (!s->fx->loadFile(st.file, err) && warnings)
+                *warnings += strf(s->fx->fileKind() == Effect::FileKind::Capture ? tr("Failed to load capture: %s") : tr("Failed to load IR: %s"),
+                                  err.c_str()) + "\n";
         }
     }
     return true;

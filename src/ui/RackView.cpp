@@ -20,7 +20,27 @@ float knobCellH() { return knobRadius() * 2.f + ImGui::GetFontSize() * 2.f + 12.
 float choiceRowH() { return ImGui::GetFrameHeight() + ImGui::GetFontSize() + 12.f * S(); }
 }  // namespace
 
-float App::fxCardHeight(const Effect& fx, float) const {
+// The text under a file-loading effect's button: what's loaded, then any warnings
+std::string App::fxFileText(int idx) const {
+    const auto& chain = engine_.chain();
+    const Effect& fx = *chain[idx]->fx;
+    std::string t = fx.fileLabel();
+    if (t.empty()) t = fx.fileKind() == Effect::FileKind::Capture ? tr("No capture loaded: the guitar passes through")
+                                                                  : tr("Using the built-in cabinet model");
+    const std::string w = fx.fileWarning();
+    if (!w.empty()) t += "\n" + w;
+    if (fx.includesCabinet() && !fx.bypassed.load())
+        for (size_t j = (size_t)idx + 1; j < chain.size(); ++j)
+            if (std::strcmp(chain[j]->fx->typeId(), "cabinet") == 0 && !chain[j]->fx->bypassed.load()) {
+                t += "\n";
+                t += tr("This capture already includes a speaker cabinet: you may want to turn the Cabinet off.");
+                break;
+            }
+    return t;
+}
+
+float App::fxCardHeight(int idx, float cardW) const {
+    const Effect& fx = *engine_.chain()[idx]->fx;
     const float s = S();
     float h = 40.f * s;  // title bar
     int cells = 0;
@@ -30,7 +50,9 @@ float App::fxCardHeight(const Effect& fx, float) const {
     }
     h += ((cells + kCols - 1) / kCols) * knobCellH();
     h += fx.numMeters() * (ImGui::GetFontSize() + 8.f * s);
-    if (fx.acceptsFile()) h += ImGui::GetFrameHeight() + ImGui::GetFontSize() + 10.f * s;
+    if (fx.acceptsFile())
+        h += ImGui::GetFrameHeight() + 10.f * s +
+             ImGui::CalcTextSize(fxFileText(idx).c_str(), nullptr, false, cardW - 18.f * s).y;
     return h + 12.f * s;
 }
 
@@ -137,18 +159,28 @@ void App::drawFxCard(int idx, float cardW, float cardH) {
         dl->AddRectFilled(bp, ImVec2(bp.x + bw * t, bp.y + 8 * s), isDb ? P.yellow : P.green, 3 * s);
         y += ImGui::GetFontSize() + 8 * s;
     }
-    // File (cabinet IR)
+    // File (cabinet IR or NAM capture)
     if (fx.acceptsFile()) {
+        const bool capture = fx.fileKind() == Effect::FileKind::Capture;
         ImGui::SetCursorScreenPos(ImVec2(p.x + 10 * s, y + 2 * s));
-        if (ImGui::Button(tr("Load IR file..."), ImVec2(innerW - 4 * s, 0))) {
+        if (ImGui::Button(capture ? tr("Load capture...") : tr("Load IR file..."), ImVec2(innerW - 4 * s, 0))) {
             irTargetSlot_ = (int)slot.id;
-            fileDlg_.open(FileDialog::IR, tr("Choose a cabinet impulse response (WAV)"), "*.wav *.WAV", homeDir());
+            if (capture) fileDlg_.open(FileDialog::IR, tr("Choose a NAM capture (.nam)"), "*.nam *.NAM", homeDir());
+            else fileDlg_.open(FileDialog::IR, tr("Choose a cabinet impulse response (WAV)"), "*.wav *.WAV", homeDir());
         }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Use any free guitar cabinet IR from the internet (WAV file), or just drop a WAV onto the window"));
-        std::string lab = fx.fileLabel();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", capture ? tr("Load a .nam capture of a pedal or amp, e.g. downloaded from TONE3000, or drop it onto the window")
+                                            : tr("Use any free guitar cabinet IR from the internet (WAV file), or just drop a WAV onto the window"));
+        const std::string lab = fxFileText(idx), w = fx.fileWarning();
         ImGui::SetCursorScreenPos(ImVec2(p.x + 10 * s, ImGui::GetCursorScreenPos().y));
         ImGui::PushTextWrapPos(p.x + cardW - 8 * s);
-        ImGui::TextDisabled("%s", lab.empty() ? tr("Using the built-in cabinet model") : lab.c_str());
+        const size_t nl = lab.find('\n');
+        if (capture && !fx.fileLabel().empty()) {  // the capture's name stands out, the details below it are dimmer
+            ImGui::TextUnformatted(lab.substr(0, nl).c_str());
+            if (nl != std::string::npos) ImGui::TextDisabled("%s", lab.substr(nl + 1).c_str());
+        } else {
+            ImGui::TextDisabled("%s", lab.c_str());
+        }
         ImGui::PopTextWrapPos();
     }
     if (!on) dl->AddRectFilled(ImVec2(p.x, p.y + th), ImVec2(p.x + cardW, p.y + cardH), IM_COL32(20, 22, 25, 90), 8.f * s,
@@ -316,7 +348,7 @@ void App::drawRack() {
     }
     const auto& chain = engine_.chain();
     for (int i = 0; i < (int)chain.size(); ++i) {
-        const float h = fxCardHeight(*chain[i]->fx, cardW);
+        const float h = fxCardHeight((int)i, cardW);
         ImVec2 pos = place(cardW, h);
         // Connector arrow
         dl->AddTriangleFilled(ImVec2(pos.x - gap + 2 * s, pos.y + 14 * s), ImVec2(pos.x - gap + 2 * s, pos.y + 26 * s),

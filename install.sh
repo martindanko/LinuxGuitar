@@ -80,7 +80,7 @@ refresh_caches() {
 
 install_app() {
     echo ">> Building Guitar Studio (Release) ..."
-    [ -f "${ROOT}/third_party/imgui/imgui.h" ] || "${ROOT}/scripts/fetch_deps.sh"
+    [ -f "${ROOT}/third_party/imgui/imgui.h" ] && [ -f "${ROOT}/third_party/nam/NAM/dsp.h" ] || "${ROOT}/scripts/fetch_deps.sh"
     cmake -S "${ROOT}" -B "${BUILD}" -DCMAKE_BUILD_TYPE=Release > /dev/null
     cmake --build "${BUILD}" --target guitarstudio -j"$(nproc)"
 
