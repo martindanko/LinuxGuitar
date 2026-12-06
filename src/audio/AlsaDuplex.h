@@ -42,8 +42,9 @@ struct AlsaCalibration {
     bool ok = false;
 };
 
-// Prefill that calibration found necessary, from the playback delays sampled during it (exposed for tests)
-unsigned calibrationUsedFrames(std::vector<long> delays, unsigned prefill, unsigned period, bool usb);
+// Prefill that calibration found necessary, from the playback delays sampled during it (exposed for tests). On USB the
+// result is at least usbFloor frames, because USB's reported delay leaves out audio queued in packets.
+unsigned calibrationUsedFrames(std::vector<long> delays, unsigned prefill, unsigned period, bool usb, unsigned usbFloor = 0);
 
 class AlsaDuplex {
 public:

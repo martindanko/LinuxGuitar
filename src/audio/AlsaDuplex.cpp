@@ -18,7 +18,7 @@ std::string alsaErr(const char* what, int r) { return std::string(what) + ": " +
 inline float clamp1(float x) { return x > 1.f ? 1.f : (x >= -1.f ? x : (x < -1.f ? -1.f : 0.f)); }
 }  // namespace
 
-unsigned calibrationUsedFrames(std::vector<long> delays, unsigned prefill, unsigned period, bool usb) {
+unsigned calibrationUsedFrames(std::vector<long> delays, unsigned prefill, unsigned period, bool usb, unsigned usbFloor) {
     long low = (long)prefill;
     if (!delays.empty()) {
         std::sort(delays.begin(), delays.end());
@@ -28,7 +28,11 @@ unsigned calibrationUsedFrames(std::vector<long> delays, unsigned prefill, unsig
         size_t idx = usb ? delays.size() / 50 : 0;
         low = delays[idx];
     }
-    return (unsigned)std::max<long>((long)period, (long)prefill - low);
+    const long used = std::max<long>((long)period, (long)prefill - low);
+    // snd-usb-audio's delay doesn't count audio already queued in USB packets, so every reading looks roomier than it
+    // is and calibration can come out at a single period (a Behringer UMC22 measured "needs 48 frames" and ran dry
+    // at once). Never go below the floor on USB.
+    return (unsigned)(usb ? std::max<long>(used, (long)usbFloor) : used);
 }
 
 bool AlsaDuplex::setupHw(snd_pcm_t* pcm, bool playback, unsigned& rate, unsigned& period, unsigned bufFrames,
@@ -240,7 +244,8 @@ AlsaCalibration AlsaDuplex::calibrate(double seconds) {
         }
     }
     stop();
-    c.usedFrames = calibrationUsedFrames(delays, X, period_, usb_);
+    // USB floor: three 1 ms packets. A UMC22 ran with no xruns at 3 ms of prefill and dried up at 2 ms.
+    c.usedFrames = calibrationUsedFrames(delays, X, period_, usb_, 3 * rate_ / 1000);
     c.ok = true;
     return c;
 }

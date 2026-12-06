@@ -1,5 +1,6 @@
 // Offline tests for the prefill that ALSA calibration settles on (no sound card needed): on HDA the minimum
-// playback delay seen decides it; on USB a few packet-sized dips are ignored.
+// playback delay seen decides it; on USB a few packet-sized dips are ignored, and the result never drops below a
+// floor of a few packets.
 #include <cstdio>
 #include <vector>
 
@@ -50,6 +51,15 @@ int main() {
         std::vector<long> d(50, (long)X);
         CHECK(calibrationUsedFrames(d, X, 48, true) == 48, "floor at one period");
         CHECK(calibrationUsedFrames({}, X, 16, false) == 16, "empty -> one period");
+    }
+
+    // USB whose delay readings all look roomy (as a UMC22's did): the packet floor decides, HDA is unaffected
+    {
+        std::vector<long> d(200, (long)X - 10);
+        CHECK(calibrationUsedFrames(d, X, 48, true, 144) == 144, "USB floor of three packets not applied");
+        CHECK(calibrationUsedFrames(d, X, 48, false, 144) == 48, "the USB floor must not apply to HDA");
+        std::vector<long> lows(200, 500);  // a card that really needs more than the floor keeps its measurement
+        CHECK(calibrationUsedFrames(lows, X, 48, true, 144) == X - 500, "measurement above the floor must win");
     }
 
     std::printf(g_fail ? "test_alsa_calib: %d failure(s)\n" : "test_alsa_calib: OK\n", g_fail);

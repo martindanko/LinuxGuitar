@@ -25,6 +25,38 @@
 
 using namespace gs;
 
+// Where the burst template best matches the recording, at lag >= minLag. shape is the normalised correlation there
+// (1 = exactly the burst's shape, scaled; noise gives low values); peak is the loudest sample in that stretch.
+struct Match {
+    long lag = -1;
+    float shape = 0.f, peak = 0.f;
+    bool inverted = false;
+};
+static Match findBurst(const std::vector<float>& x, const std::vector<float>& t, unsigned minLag) {
+    Match best;
+    double tt = 0;
+    for (float v : t) tt += (double)v * v;
+    double bestDot = 0;
+    for (size_t lag = minLag; lag + t.size() <= x.size(); ++lag) {
+        double dot = 0;
+        for (size_t i = 0; i < t.size(); ++i) dot += (double)x[lag + i] * t[i];
+        if (std::fabs(dot) > std::fabs(bestDot)) {
+            bestDot = dot;
+            best.lag = (long)lag;
+        }
+    }
+    if (best.lag < 0) return best;
+    double xx = 0;
+    for (size_t i = 0; i < t.size(); ++i) {
+        const float v = x[(size_t)best.lag + i];
+        xx += (double)v * v;
+        best.peak = std::max(best.peak, std::fabs(v));
+    }
+    best.shape = (xx > 0 && tt > 0) ? (float)(std::fabs(bestDot) / std::sqrt(xx * tt)) : 0.f;
+    best.inverted = bestDot < 0;
+    return best;
+}
+
 static void usage() {
     std::printf(
         "Usage: latency_test [--device hw:U22,0] [--period N] [--safety MS] [--prefill N] [--trials N]\n"
@@ -107,7 +139,7 @@ int main(int argc, char** argv) {
 
     std::vector<float> inL(period), inR(period), outL(period), outR(period);
     const unsigned gap = rate * 3 / 10;  // 300 ms between clicks: the previous one has died away
-    const unsigned clickLen = 8;
+    const unsigned clickLen = rate / 250;  // 4 ms: four cycles of 1 kHz, faded in and out (see burst below)
     uint64_t written = 0, readPos = 0;  // frames, counted from start()
     int xruns = 0;
     std::vector<double> results;
@@ -139,24 +171,35 @@ int main(int argc, char** argv) {
     const float threshold = std::max(0.01f, noisePeak * 4.f);
     std::printf("Noise peak %.4f, detection threshold %.4f\n\n", noisePeak, threshold);
 
+    // The burst that is sent, used as a template to find it in the input (a matched filter): noise or hum that only
+    // happens to be loud doesn't have its shape, so it isn't mistaken for the click
+    std::vector<float> burst(clickLen);
+    for (unsigned i = 0; i < clickLen; ++i) {
+        const double w = 0.5 - 0.5 * std::cos(2.0 * M_PI * (double)i / (clickLen - 1));  // smooth start and end
+        burst[i] = (float)(0.5 * w * std::sin(2.0 * M_PI * 1000.0 * (double)i / rate));
+    }
+    // The click can't come back sooner than the prefill; anything earlier is noise
+    const unsigned minLag = prefill > period ? prefill - period : 0;
+
     for (int t = 0; t < trials; ++t) {
         const uint64_t clickAt = written + period;  // a period from now, aligned to a period start
-        int64_t found = -1;
         bool failed = false;
+        std::vector<float> recL, recR;  // input from the click onwards
+        recL.reserve(gap + period);
+        recR.reserve(gap + period);
         while (readPos < clickAt + gap) {
             auto makeOut = [&](uint64_t pos) {
                 for (unsigned i = 0; i < period; ++i) {
                     const uint64_t s = pos + i;
-                    float v = 0.f;
-                    if (s >= clickAt && s < clickAt + clickLen) v = (s - clickAt) < clickLen / 2 ? 0.8f : -0.8f;
-                    outL[i] = outR[i] = v;
+                    outL[i] = outR[i] = (s >= clickAt && s < clickAt + clickLen) ? burst[s - clickAt] : 0.f;
                 }
             };
             auto onIn = [&](uint64_t pos) {
-                if (found >= 0 || pos + period <= clickAt) return;
-                for (unsigned i = 0; i < period && found < 0; ++i)
-                    if (pos + i >= clickAt && (std::fabs(inL[i]) > threshold || std::fabs(inR[i]) > threshold))
-                        found = (int64_t)(pos + i);
+                for (unsigned i = 0; i < period; ++i)
+                    if (pos + i >= clickAt) {
+                        recL.push_back(inL[i]);
+                        recR.push_back(inR[i]);
+                    }
             };
             if (!cycle(makeOut, onIn)) {
                 failed = true;
@@ -170,13 +213,18 @@ int main(int argc, char** argv) {
             written = readPos = 0;
             continue;
         }
-        if (found < 0) {
-            std::printf("  trial %2d: click not detected (is the cable patched and the gain up?)\n", t + 1);
+        const Match m = std::max(findBurst(recL, burst, minLag), findBurst(recR, burst, minLag),
+                                 [](const Match& a, const Match& b) { return a.shape < b.shape; });
+        if (m.lag < 0 || m.shape < 0.6f || m.peak < threshold) {
+            const char* why = m.peak < threshold ? "no click in the input -- raise the output volume or input gain"
+                                                 : "only noise, not the click's shape -- check the cable, and that monitoring and 48V are off";
+            std::printf("  trial %2d: not found: %s (loudest %.4f, shape match %.2f)\n", t + 1, why, m.peak, m.shape);
             continue;
         }
-        const double ms = 1000.0 * (double)(found - (int64_t)clickAt) / rate;
+        const double ms = 1000.0 * (double)m.lag / rate;
         results.push_back(ms);
-        std::printf("  trial %2d: %.2f ms (%lld frames)\n", t + 1, ms, (long long)(found - (int64_t)clickAt));
+        std::printf("  trial %2d: %.2f ms (%ld frames), level %.3f, shape match %.2f%s\n", t + 1, ms, m.lag, m.peak, m.shape,
+                    m.inverted ? ", polarity inverted" : "");
     }
     alsa.stop();
 
