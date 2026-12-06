@@ -136,6 +136,17 @@ bool loadMusicXml(const std::string& path, Song& out, std::string& err, int trac
 bool loadMidiFile(const std::string& path, Song& out, std::string& err, int track = -1, std::vector<TrackInfo>* tracks = nullptr);
 bool loadGuitarPro(const std::string& path, Song& out, std::string& err, int track = -1, std::vector<TrackInfo>* tracks = nullptr);
 std::string writeGtab(const Song& song);
+
+// Export of one or more tracks of the same piece (as loaded from one file; the first track's tempo, time signatures,
+// bars and sections are used). Each returns the file's bytes. See song/Export.cpp.
+struct ExportTrack {
+    std::string name;  // track name shown in the exported file
+    Song song;         // finalized
+    int program = 27;  // General MIDI instrument (0-based): 24 nylon, 25 steel, 26 jazz, 27 clean, 29 overdriven, 30 distortion
+};
+std::string writeGp5(const std::vector<ExportTrack>& tracks);       // Guitar Pro 5 (.gp5)
+std::string writeAsciiTab(const std::vector<ExportTrack>& tracks);  // text tab (.txt)
+std::string writeMidi(const std::vector<ExportTrack>& tracks);      // Standard MIDI File, format 1 (.mid)
 const std::vector<std::string>& supportedSongExtensions();  // lower case, with dot: ".gtab" ...
 
 // ---- Fingering / chords / note names ----

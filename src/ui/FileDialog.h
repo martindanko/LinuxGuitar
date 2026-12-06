@@ -10,7 +10,7 @@ namespace gs {
 
 class FileDialog {
 public:
-    enum Kind { None = 0, Song, IR, Folder };
+    enum Kind { None = 0, Song, IR, Folder, SaveExport };  // SaveExport: a save dialog (startDir is the suggested file)
     ~FileDialog();
     bool busy() const { return st_->busy.load(); }
     void open(Kind kind, const std::string& title, const std::string& patterns, const std::string& startDir);

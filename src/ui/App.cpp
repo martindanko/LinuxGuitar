@@ -1,3 +1,4 @@
+#include <fstream>
 #include <future>
 #include "ui/App.h"
 
@@ -352,6 +353,41 @@ float App::songBpm() const {
 }
 
 // ------------------------------------------------------------------ songs / presets
+
+// Writes the open song's chosen guitar tracks (or the song itself, if the file has one track) in the chosen format
+void App::exportSong(std::string path) {
+    if (!song_) return;
+    static const char* ext[] = {".gp5", ".txt", ".mid"};
+    if (extLower(path) != ext[exportFormat_]) path += ext[exportFormat_];
+    std::vector<ExportTrack> out;
+    if (tracks_.size() > 1) {
+        for (size_t i = 0; i < tracks_.size() && i < exportSel_.size(); ++i) {
+            if (!exportSel_[i]) continue;
+            ExportTrack t;
+            std::string err;
+            if (!loadSongFile(songPath_, t.song, err, tracks_[i].index)) {
+                toast(std::string(tr("Export failed: ")) + err, true);
+                return;
+            }
+            t.name = tracks_[i].name;
+            out.push_back(std::move(t));
+        }
+    } else {
+        ExportTrack t;
+        t.song = *song_;
+        t.name = tracks_.size() == 1 ? tracks_[0].name : std::string(tr("Guitar"));
+        out.push_back(std::move(t));
+    }
+    if (out.empty()) return;
+    const std::string bytes = exportFormat_ == 0 ? writeGp5(out) : exportFormat_ == 1 ? writeAsciiTab(out) : writeMidi(out);
+    std::ofstream f(path, std::ios::binary);
+    f << bytes;
+    if (!f) {
+        toast(std::string(tr("Export failed: could not write ")) + path, true);
+        return;
+    }
+    toast(std::string(tr("Exported: ")) + path);
+}
 
 bool App::openSong(const std::string& path, bool autoStart, int track) {
     auto song = std::make_shared<Song>();
@@ -741,6 +777,8 @@ void App::frame() {
     if (fileDlg_.poll(kind, path) && !path.empty()) {
         if (kind == FileDialog::Song) {
             importSong(path);
+        } else if (kind == FileDialog::SaveExport) {
+            exportSong(path);
         } else if (kind == FileDialog::IR) {
             for (auto& s : engine_.chain())
                 if ((int)s->id == irTargetSlot_) {

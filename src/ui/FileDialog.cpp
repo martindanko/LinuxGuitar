@@ -41,6 +41,10 @@ void FileDialog::open(Kind kind, const std::string& title, const std::string& pa
             if (kind == Folder) {
                 argv.push_back("--getexistingdirectory");
                 argv.push_back(startDir);
+            } else if (kind == SaveExport) {
+                argv.push_back("--getsavefilename");
+                argv.push_back(startDir);
+                argv.push_back(patterns);
             } else {
                 argv.push_back("--getopenfilename");
                 argv.push_back(startDir);
@@ -49,11 +53,16 @@ void FileDialog::open(Kind kind, const std::string& title, const std::string& pa
         } else {
             argv = {"zenity", "--file-selection", "--title=" + title};
             if (kind == Folder) argv.push_back("--directory");
-            else {
+            else if (kind == SaveExport) {
+                argv.push_back("--save");
+                argv.push_back("--confirm-overwrite");
+                argv.push_back("--file-filter=" + title + " | " + patterns);
+            } else {
                 argv.push_back("--file-filter=" + title + " | " + patterns);
                 argv.push_back("--file-filter=" + allFiles + " | *");
             }
-            if (!startDir.empty()) argv.push_back("--filename=" + startDir + "/");
+            if (kind == SaveExport) argv.push_back("--filename=" + startDir);
+            else if (!startDir.empty()) argv.push_back("--filename=" + startDir + "/");
         }
         std::string out;
         int rc = runProgram(argv, &out, 30 * 60 * 1000);

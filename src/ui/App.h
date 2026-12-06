@@ -187,6 +187,11 @@ private:
     std::string songPath_;
     std::vector<TrackInfo> tracks_;
     int track_ = -1;
+    // Export (Guitar Pro 5 / tab / MIDI) of the open song's guitar tracks
+    int exportFormat_ = 0;           // 0 = Guitar Pro 5, 1 = tab text, 2 = MIDI
+    std::vector<char> exportSel_;    // per entry of tracks_: include it
+    void drawExportPopup();
+    void exportSong(std::string path);
     double autoPlayAt_ = -1;
     std::vector<EventResult> results_;
     PracticeStats stats_;

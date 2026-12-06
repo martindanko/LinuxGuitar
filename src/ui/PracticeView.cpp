@@ -177,11 +177,61 @@ void App::drawSongHeader() {
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("This file has several tracks; choose the one to practice"));
     }
+    ImGui::SameLine();
+    if (ImGui::SmallButton(tr("Export..."))) {
+        exportSel_.assign(tracks_.size(), 0);
+        for (size_t i = 0; i < tracks_.size(); ++i) exportSel_[i] = tracks_[i].isGuitarLike || tracks_[i].index == track_;
+        ImGui::OpenPopup("##export");
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Save the guitar tracks as a Guitar Pro, tab or MIDI file"));
+    drawExportPopup();
     if (!song_->description.empty()) {
         ImGui::PushTextWrapPos(0.f);
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(IM_COL32(170, 178, 190, 255)), "%s", loc(song_->description).c_str());
         ImGui::PopTextWrapPos();
     }
+}
+
+void App::drawExportPopup() {
+    const float s = S();
+    if (!ImGui::BeginPopup("##export")) return;
+    ImGui::TextUnformatted(tr("Export"));
+    ImGui::Separator();
+    ImGui::TextDisabled("%s", tr("Format"));
+    ImGui::RadioButton(tr("Guitar Pro 5 (.gp5): opens in Guitar Pro, TuxGuitar, MuseScore"), &exportFormat_, 0);
+    ImGui::RadioButton(tr("Tab (.txt): plain text tab"), &exportFormat_, 1);
+    ImGui::RadioButton(tr("MIDI (.mid): notes for any music program"), &exportFormat_, 2);
+    if (tracks_.size() > 1) {
+        ImGui::Spacing();
+        ImGui::TextDisabled("%s", tr("Tracks"));
+        for (size_t i = 0; i < tracks_.size() && i < exportSel_.size(); ++i) {
+            bool on = exportSel_[i] != 0;
+            char lab[256];
+            std::snprintf(lab, sizeof lab, tr("%s  (%d notes)%s"), tracks_[i].name.c_str(), tracks_[i].noteCount, tracks_[i].isGuitarLike ? "" : " *");
+            ImGui::PushID((int)i);
+            if (ImGui::Checkbox(lab, &on)) exportSel_[i] = on;
+            ImGui::PopID();
+        }
+        ImGui::TextDisabled("%s", tr("* probably not a guitar part"));
+    }
+    ImGui::Spacing();
+    const bool any = tracks_.size() <= 1 || std::any_of(exportSel_.begin(), exportSel_.end(), [](char c) { return c != 0; });
+    ImGui::BeginDisabled(!any || fileDlg_.busy());
+    if (ImGui::Button(tr("Save as..."), ImVec2(140 * s, 0))) {
+        static const char* ext[] = {".gp5", ".txt", ".mid"};
+        static const char* pat[] = {"*.gp5", "*.txt", "*.mid"};
+        std::string name = song_ ? loc(song_->title) : std::string();
+        if (name.empty()) name = baseName(songPath_);
+        const size_t dot = name.find_last_of('.');
+        if (dot != std::string::npos && dot > 0 && name.size() - dot <= 6) name = name.substr(0, dot);
+        name = sanitizeFileName(name.empty() ? std::string("song") : name);
+        fileDlg_.open(FileDialog::SaveExport, tr("Export song"), pat[exportFormat_], homeDir() + "/" + name + ext[exportFormat_]);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Cancel"), ImVec2(100 * s, 0))) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 void App::drawMetronomeOptions(float width) {
