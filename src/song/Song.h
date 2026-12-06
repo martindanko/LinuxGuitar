@@ -155,6 +155,9 @@ void autoFinger(Song& song);  // assigns (string, fret) to notes with string == 
 // (C D E G A Am Em Dm E7 A7 D7 G7 C7 B7 Cmaj7 Fmaj7 Amaj7 Dsus2 Dsus4 Asus2 Asus4 Esus4 Am7 Em7 Dm7 F (barre / small F)
 // Bm ...) plus generic barre shapes.
 bool chordShape(const std::string& name, int fretsLowToHigh[6]);
+// Names a chord from the MIDI notes sounding (any order, duplicates fine), e.g. "D/F#", "Am7", "E5"; the lowest note
+// is the bass. Empty if fewer than two pitch classes or nothing fits.
+std::string nameChord(const std::vector<int>& midi);
 // Registers the Chinese translations of song-module messages (implemented in song/I18nZh.cpp).
 void registerSongTranslations();
 

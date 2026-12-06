@@ -100,6 +100,12 @@ SongChords songChords(const SongTimeline& tl) {
                 idx = (int)i;
         if (idx < 0) {
             sc.name = e.chordName;
+            if (sc.name.empty()) {
+                std::vector<int> m;
+                for (int st = 0; st < 6; ++st)
+                    if (sc.midi[st] >= 0) m.push_back(sc.midi[st]);
+                sc.name = nameChord(m);
+            }
             idx = (int)out.chords.size();
             out.chords.push_back(sc);
         }

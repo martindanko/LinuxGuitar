@@ -208,4 +208,44 @@ bool chordShape(const std::string& name0, int fretsLowToHigh[6]) {
     return true;
 }
 
+std::string nameChord(const std::vector<int>& midi) {
+    if (midi.empty()) return {};
+    static const char* kNames[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+    // Chord types as interval sets from the root, most common first so ties go to the plainer name
+    struct Type { const char* suffix; std::vector<int> iv; };
+    static const Type kTypes[] = {
+        {"", {0, 4, 7}},       {"m", {0, 3, 7}},      {"7", {0, 4, 7, 10}},   {"m7", {0, 3, 7, 10}},
+        {"maj7", {0, 4, 7, 11}}, {"5", {0, 7}},       {"sus4", {0, 5, 7}},    {"sus2", {0, 2, 7}},
+        {"6", {0, 4, 7, 9}},   {"m6", {0, 3, 7, 9}},  {"add9", {0, 2, 4, 7}}, {"madd9", {0, 2, 3, 7}},
+        {"7sus4", {0, 5, 7, 10}}, {"9", {0, 2, 4, 7, 10}}, {"m9", {0, 2, 3, 7, 10}}, {"maj9", {0, 2, 4, 7, 11}},
+        {"dim", {0, 3, 6}},    {"m7b5", {0, 3, 6, 10}}, {"dim7", {0, 3, 6, 9}}, {"aug", {0, 4, 8}},
+        {"7#9", {0, 3, 4, 7, 10}}, {"", {0, 4}},      {"m", {0, 3}},
+    };
+    int bass = *std::min_element(midi.begin(), midi.end());
+    unsigned pcs = 0;
+    for (int m : midi) pcs |= 1u << (((m % 12) + 12) % 12);
+    if (__builtin_popcount(pcs) < 2) return {};
+    const int bassPc = ((bass % 12) + 12) % 12;
+    std::string best;
+    int bestScore = -1000;
+    for (int root = 0; root < 12; ++root) {
+        if (!(pcs & (1u << root))) continue;
+        for (size_t t = 0; t < sizeof kTypes / sizeof kTypes[0]; ++t) {
+            unsigned want = 0;
+            for (int iv : kTypes[t].iv) want |= 1u << ((root + iv) % 12);
+            if ((pcs & ~want) != 0) continue;  // a note that isn't in the chord
+            const int missing = __builtin_popcount(want & ~pcs);
+            if (missing > 1) continue;
+            if (missing == 1 && !(want & ~pcs & (1u << ((root + 7) % 12)))) continue;  // only the fifth may be left out
+            int score = 100 - 10 * missing - (int)t - (root == bassPc ? 0 : 15);
+            if (score > bestScore) {
+                bestScore = score;
+                best = std::string(kNames[root]) + kTypes[t].suffix;
+                if (root != bassPc) best += std::string("/") + kNames[bassPc];
+            }
+        }
+    }
+    return best;
+}
+
 }  // namespace gs
