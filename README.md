@@ -193,6 +193,15 @@ NAM Capture
 | **1.0 ms (default)** | **3.7–4.0 ms** | **0** |
 | 64-frame period | 6.0 ms | 0 |
 
+**USB interfaces** (e.g. Behringer UMC22): pick the interface under Settings → Sound card, not under Output device (that
+route plays through PulseAudio and adds tens of milliseconds). USB audio moves data in 1 ms packets, so on a USB card the
+period is raised to at least 48 frames, capture and playback are allowed to settle on a common period, and calibration
+ignores the occasional packet-sized dip in the delay USB reports. The status line shows "USB" when this applies.
+
+To measure the real round trip of any card, patch one of its outputs into an input with a cable (speakers down, direct
+monitoring off) and run `build/latency_test --device hw:U22,0` (`--help` lists the cards). It drives the card exactly as
+the engine does and reports the median of 10 clicks.
+
 For even lower and steadier latency, run `scripts/setup_realtime.sh` (sets up real-time priority and lets the app keep the CPU
 out of deep sleep; needs sudo and a new login). After that you can lower the safety margin to 0.5 ms; adding
 `preempt=full threadirqs` to the kernel boot parameters helps further.

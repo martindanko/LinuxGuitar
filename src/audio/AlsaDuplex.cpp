@@ -18,6 +18,19 @@ std::string alsaErr(const char* what, int r) { return std::string(what) + ": " +
 inline float clamp1(float x) { return x > 1.f ? 1.f : (x >= -1.f ? x : (x < -1.f ? -1.f : 0.f)); }
 }  // namespace
 
+unsigned calibrationUsedFrames(std::vector<long> delays, unsigned prefill, unsigned period, bool usb) {
+    long low = (long)prefill;
+    if (!delays.empty()) {
+        std::sort(delays.begin(), delays.end());
+        // HDA reports the playback delay to the frame, so the true worst case is the minimum. snd-usb-audio updates
+        // it in packet-sized steps when a transfer completes, so single readings dip a packet below the real
+        // headroom; ignore the lowest 2% there and let the engine's xrun adaptation cover what's left.
+        size_t idx = usb ? delays.size() / 50 : 0;
+        low = delays[idx];
+    }
+    return (unsigned)std::max<long>((long)period, (long)prefill - low);
+}
+
 bool AlsaDuplex::setupHw(snd_pcm_t* pcm, bool playback, unsigned& rate, unsigned& period, unsigned bufFrames,
                          unsigned& channels, int& format, unsigned& actualBuf, std::string& err) {
     snd_pcm_hw_params_t* hw;
@@ -73,8 +86,11 @@ bool AlsaDuplex::open(const AlsaConfig& cfg, std::string& err) {
         err = alsaErr(strf(tr("Cannot open capture device %s"), cfg.device.c_str()).c_str(), r);
         return false;
     }
+    usb_ = isUsbCard(cardIndexOf(cfg.device));
+    unsigned want = std::max(8u, cfg.period);
+    if (usb_ && cfg.usbMinPeriod > 0) want = std::max(want, cfg.usbMinPeriod);
     if (cfg.captureOnly) {
-        unsigned rate = cfg.rate, per = std::max(8u, cfg.period);
+        unsigned rate = cfg.rate, per = want;
         if (!setupHw(cap_, false, rate, per, std::max(1024u, per * 16), capCh_, capFmt_, capBufFrames_, err)) {
             close();
             return false;
@@ -99,13 +115,25 @@ bool AlsaDuplex::open(const AlsaConfig& cfg, std::string& err) {
         err = alsaErr(strf(tr("Cannot open playback device %s"), cfg.device.c_str()).c_str(), r);
         return false;
     }
-    unsigned rateC = cfg.rate, rateP = cfg.rate, perC = std::max(8u, cfg.period), perP = perC;
+    unsigned rateC = cfg.rate, rateP = cfg.rate, perC = want, perP = want;
     // The playback buffer must be large (calibration uses a big prefill); its size doesn't affect latency,
     // only the prefill does
-    if (!setupHw(play_, true, rateP, perP, std::max(1024u, perP * 8), playCh_, playFmt_, playBufFrames_, err) ||
-        !setupHw(cap_, false, rateC, perC, std::max(1024u, perC * 16), capCh_, capFmt_, capBufFrames_, err)) {
+    auto setupBoth = [&]() {
+        return setupHw(play_, true, rateP, perP, std::max(1024u, perP * 8), playCh_, playFmt_, playBufFrames_, err) &&
+               setupHw(cap_, false, rateC, perC, std::max(1024u, perC * 16), capCh_, capFmt_, capBufFrames_, err);
+    };
+    if (!setupBoth()) {
         close();
         return false;
+    }
+    // The two directions can round the same request to different periods (common on USB, where the period is
+    // tied to the packet size). Try once more with the larger of the two before giving up.
+    if (rateC == rateP && perC != perP) {
+        perC = perP = std::max(perC, perP);
+        if (!setupBoth()) {
+            close();
+            return false;
+        }
     }
     if (rateC != rateP || perC != perP) {
         close();
@@ -133,15 +161,19 @@ void AlsaDuplex::close() {
     if (cap_) snd_pcm_close(cap_);
     if (play_) snd_pcm_close(play_);
     cap_ = play_ = nullptr;
-    linked_ = captureOnly_ = false;
+    linked_ = captureOnly_ = usb_ = false;
 }
 
 std::string AlsaDuplex::formatDesc() const {
     if (!isOpen()) return "-";
-    if (captureOnly_) return strf(tr("%s, recording only"), snd_pcm_format_name((snd_pcm_format_t)capFmt_));
-    return strf(tr("%s/%s, %s, playback buffer %u frames"), snd_pcm_format_name((snd_pcm_format_t)capFmt_),
-                snd_pcm_format_name((snd_pcm_format_t)playFmt_), linked_ ? tr("linked") : tr("not linked"),
-                playBufFrames_);
+    std::string s;
+    if (captureOnly_) s = strf(tr("%s, recording only"), snd_pcm_format_name((snd_pcm_format_t)capFmt_));
+    else
+        s = strf(tr("%s/%s, %s, playback buffer %u frames"), snd_pcm_format_name((snd_pcm_format_t)capFmt_),
+                 snd_pcm_format_name((snd_pcm_format_t)playFmt_), linked_ ? tr("linked") : tr("not linked"),
+                 playBufFrames_);
+    if (usb_) s += ", USB";
+    return s;
 }
 
 bool AlsaDuplex::writeSilence(unsigned frames) {
@@ -185,8 +217,9 @@ AlsaCalibration AlsaDuplex::calibrate(double seconds) {
     if (!start(X)) return c;
     snd_pcm_sframes_t d = 0;
     if (snd_pcm_delay(play_, &d) == 0 && d >= 0 && (unsigned)d < X) c.fifoFrames = X - (unsigned)d;
-    long minDelay = X;
     const int n = std::max(20, (int)(seconds * rate_ / period_));
+    std::vector<long> delays;
+    delays.reserve((size_t)n);
     const unsigned frameBytes = (unsigned)snd_pcm_format_physical_width((snd_pcm_format_t)capFmt_) / 8 * capCh_;
     for (int k = 0; k < n; ++k) {
         unsigned got = 0;
@@ -200,14 +233,14 @@ AlsaCalibration AlsaDuplex::calibrate(double seconds) {
             got += (unsigned)r;
         }
         snd_pcm_sframes_t pd = 0;
-        if (snd_pcm_delay(play_, &pd) == 0) minDelay = std::min<long>(minDelay, pd);
+        if (snd_pcm_delay(play_, &pd) == 0) delays.push_back(std::min<long>(pd, X));
         if (!writeSilence(period_)) {
             stop();
             return c;
         }
     }
     stop();
-    c.usedFrames = (unsigned)std::max<long>((long)period_, (long)X - minDelay);
+    c.usedFrames = calibrationUsedFrames(delays, X, period_, usb_);
     c.ok = true;
     return c;
 }
@@ -305,15 +338,18 @@ std::vector<AlsaDeviceInfo> AlsaDuplex::listDevices() {
         snd_ctl_card_info_t* ci;
         snd_ctl_card_info_alloca(&ci);
         std::string cardId, cardName;
+        bool usb = false;
         if (snd_ctl_card_info(ctl, ci) == 0) {
             cardId = snd_ctl_card_info_get_id(ci);
             cardName = snd_ctl_card_info_get_name(ci);
+            usb = std::strcmp(snd_ctl_card_info_get_driver(ci), "USB-Audio") == 0;
         }
         int dev = -1;
         while (snd_ctl_pcm_next_device(ctl, &dev) == 0 && dev >= 0) {
             AlsaDeviceInfo d;
             d.card = card;
             d.device = dev;
+            d.usb = usb;
             d.id = "hw:" + (cardId.empty() ? std::to_string(card) : cardId) + "," + std::to_string(dev);
             snd_pcm_info_t* pi;
             snd_pcm_info_alloca(&pi);
@@ -332,6 +368,20 @@ std::vector<AlsaDeviceInfo> AlsaDuplex::listDevices() {
         snd_ctl_close(ctl);
     }
     return out;
+}
+
+bool AlsaDuplex::isUsbCard(int card) {
+    if (card < 0) return false;
+    char hwname[32];
+    snprintf(hwname, sizeof hwname, "hw:%d", card);
+    snd_ctl_t* ctl = nullptr;
+    if (snd_ctl_open(&ctl, hwname, 0) < 0) return false;
+    snd_ctl_card_info_t* ci;
+    snd_ctl_card_info_alloca(&ci);
+    bool usb = false;
+    if (snd_ctl_card_info(ctl, ci) == 0) usb = std::strcmp(snd_ctl_card_info_get_driver(ci), "USB-Audio") == 0;
+    snd_ctl_close(ctl);
+    return usb;
 }
 
 int AlsaDuplex::cardIndexOf(const std::string& device) {

@@ -21,6 +21,10 @@ struct AlsaConfig {
     float safetyMs = 1.0f;       // safety margin on top of the calibration (0.5 ms = lower latency, occasional xruns)
     unsigned fixedPrefill = 0;   // > 0: skip calibration and use this prefill (frames)
     bool captureOnly = false;    // record only; the output goes elsewhere (PulseOutput)
+    // USB audio moves data in 1 ms packets (48 frames at 48 kHz). A period smaller than one packet only adds wakeups
+    // and makes capture and playback round differently, so on a USB card the period is raised to at least this.
+    // 0 = use the configured period as-is.
+    unsigned usbMinPeriod = 48;
 };
 
 struct AlsaDeviceInfo {
@@ -28,6 +32,7 @@ struct AlsaDeviceInfo {
     std::string name;   // "HDA Intel PCH: ALCS1200A Analog"
     int card = -1, device = 0;
     bool canCapture = false, canPlayback = false;
+    bool usb = false;   // driven by snd-usb-audio
 };
 
 struct AlsaCalibration {
@@ -37,6 +42,9 @@ struct AlsaCalibration {
     bool ok = false;
 };
 
+// Prefill that calibration found necessary, from the playback delays sampled during it (exposed for tests)
+unsigned calibrationUsedFrames(std::vector<long> delays, unsigned prefill, unsigned period, bool usb);
+
 class AlsaDuplex {
 public:
     ~AlsaDuplex() { close(); }
@@ -44,6 +52,8 @@ public:
     void close();
     bool isOpen() const { return cap_ && (play_ || captureOnly_); }
     bool captureOnly() const { return captureOnly_; }
+    bool usb() const { return usb_; }
+    bool linked() const { return linked_; }
 
     // Called from the audio thread
     AlsaCalibration calibrate(double seconds = 0.5);   // run silence to measure the required prefill
@@ -62,6 +72,7 @@ public:
 
     static std::vector<AlsaDeviceInfo> listDevices();
     static int cardIndexOf(const std::string& device);  // "hw:PCH,0" -> 1
+    static bool isUsbCard(int card);                    // the card's driver is snd-usb-audio
 
 private:
     bool setupHw(snd_pcm_t* pcm, bool playback, unsigned& rate, unsigned& period, unsigned bufFrames,
@@ -71,7 +82,7 @@ private:
 
     snd_pcm_t* cap_ = nullptr;
     snd_pcm_t* play_ = nullptr;
-    bool linked_ = false, captureOnly_ = false;
+    bool linked_ = false, captureOnly_ = false, usb_ = false;
     unsigned rate_ = 0, period_ = 0, prefill_ = 0, capCh_ = 2, playCh_ = 2, playBufFrames_ = 0, capBufFrames_ = 0;
     int capFmt_ = 0, playFmt_ = 0;  // snd_pcm_format_t
     std::vector<char> capBuf_, playBuf_, silence_;
