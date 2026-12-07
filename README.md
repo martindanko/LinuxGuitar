@@ -45,6 +45,12 @@ Dependencies (already installed on this PC):
 sudo apt install build-essential cmake git libasound2-dev libpulse-dev libdbus-1-dev libsdl2-dev libgl-dev zlib1g-dev
 ```
 
+On Arch Linux (and Omarchy, Manjaro, EndeavourOS); `zenity` provides the Open/Save dialogs:
+
+```bash
+sudo pacman -S --needed base-devel cmake git alsa-lib libpulse dbus sdl2 mesa zlib zenity
+```
+
 ```bash
 ./install.sh                   # build and install for your user (~/.local, no sudo needed), with a launcher in the
                                # application menu (Multimedia) and an icon on the desktop

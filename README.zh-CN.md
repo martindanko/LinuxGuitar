@@ -40,6 +40,12 @@
 sudo apt install build-essential cmake git libasound2-dev libpulse-dev libdbus-1-dev libsdl2-dev libgl-dev zlib1g-dev
 ```
 
+Arch Linux (以及 Omarchy、Manjaro、EndeavourOS): `zenity` 用于打开/保存对话框:
+
+```bash
+sudo pacman -S --needed base-devel cmake git alsa-lib libpulse dbus sdl2 mesa zlib zenity
+```
+
 ```bash
 ./install.sh                   # 编译并安装到当前用户 (~/.local, 不需要 sudo),
                                # 同时在应用菜单 (多媒体) 和桌面上放 Guitar Studio 图标
