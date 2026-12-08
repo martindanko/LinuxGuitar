@@ -50,7 +50,10 @@ struct Settings {
     bool fbAllNames = false;
     bool showSummary = true;
     int chordA = 5, chordB = 0;         // Chords tab: the pair to switch between (chordLibrary() indices)
-    bool chordRandom = false, chordBarre = false, chordSong = false;  // Chords tab: random next chord, barre chords included            // Practice: show the summary box when a run ends            // Fretboard tab: print every note's name on the board
+    bool chordRandom = false, chordBarre = false, chordSong = false;  // Chords tab: random next chord, barre chords included
+    int leadHelp = 0;                   // Fretboard view help: 0 full, 1 roots only, 2 none (play from memory), 3 auto (fades as you play cleanly)
+    bool leadRoles = false, leadPath = false, leadTrail = false;  // Fretboard view: colour notes by role (root, chord, scale); join the next notes as a path; pitch-trail feedback
+    bool leadFingers = false;           // Fretboard view: finger numbers in the dots
     bool laneBoard = false;             // Practice highway: the fretboard view (overrides lane3d)
     // Phrase trainer
     int phraseStart = 50, phraseTarget = 100, phraseStep = 10, phraseGoal = 90, phraseClean = 1;

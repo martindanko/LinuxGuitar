@@ -140,7 +140,7 @@ private:
     std::shared_ptr<const SongTimeline> tl_;
     int endBeats_ = 0;
     void applyEndBeats(bool startingRun);
-    std::vector<std::shared_ptr<const SongTimeline>> keepAlive_;  // the audio thread holds raw pointers; never freed while running
+    std::vector<std::shared_ptr<const SongTimeline>> keepAlive_;  // the audio thread holds raw pointers; never freed while running. Each load keeps its whole timeline (and song) alive for the session: kilobytes for a lesson, a few hundred for a big import; fine for a practice session
     std::vector<EventResult> results_;
     int combo_ = 0, maxCombo_ = 0;
     std::vector<PassSummary> passes_;

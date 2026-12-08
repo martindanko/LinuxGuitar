@@ -219,6 +219,11 @@ private:
     void drawStage();
     void drawNextCard(ImVec2 p, ImVec2 q);
     void drawFretboardView(ImVec2 size);
+    const SongTimeline* keyOf_ = nullptr;  // the timeline the key below was found for
+    int keyTonic_ = 9;                     // pitch class of the song's key (A)
+    bool keyMinor_ = true;
+    int helpLevel_ = 0;          // the Fretboard view's help right now: 0 full, 1 roots only, 2 none
+    double holdSince_ = -1;      // when wait mode started waiting for the next note (-1: not waiting)
     // Fretboard tab (FretboardTab.cpp): what you play, shown on the fretboard
     void drawFretboardTab();
     void listenFretboard();

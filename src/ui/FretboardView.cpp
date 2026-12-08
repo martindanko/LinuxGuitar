@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "common/I18n.h"
+#include "practice/Lead.h"
 #include "ui/App.h"
 #include "ui/FretboardDraw.h"
 #include "ui/Theme.h"
@@ -43,6 +44,19 @@ std::string describe(const SongTimeline& tl, const TimelineEvent& x) {
     return d;
 }
 
+// ---- Lead view: roles and path (colors from Lead.h so the pitch trail agrees)
+constexpr ImU32 kRoot = kLeadRoot, kTone = kLeadChord, kScale = kLeadScale;
+
+// A dashed line
+void dashed(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 col, float w, float dash, float gap) {
+    const float dx = b.x - a.x, dy = b.y - a.y, len = std::sqrt(dx * dx + dy * dy);
+    if (len < 1) return;
+    for (float t = 0; t < len; t += dash + gap) {
+        const float t1 = std::min(len, t + dash);
+        dl->AddLine(ImVec2(a.x + dx * t / len, a.y + dy * t / len), ImVec2(a.x + dx * t1 / len, a.y + dy * t1 / len), col, w);
+    }
+}
+
 }  // namespace
 
 void App::drawFretboardView(ImVec2 size) {
@@ -66,8 +80,10 @@ void App::drawFretboardView(ImVec2 size) {
     std::vector<int> seq;
     int repeats = 1;
     std::string prev;
+    const bool roles = settings_.leadRoles, path = settings_.leadPath;
+    const size_t maxSteps = path ? 8 : 4;
     if (tl && ev >= 0)
-        for (int i = ev; i < (int)tl->events.size() && seq.size() < 4 && i < ev + 200; ++i) {
+        for (int i = ev; i < (int)tl->events.size() && seq.size() < maxSteps && i < ev + 200; ++i) {
             const std::string d = describe(*tl, tl->events[i]);
             if (d.empty()) continue;
             if (d == prev) {
@@ -77,6 +93,27 @@ void App::drawFretboardView(ImVec2 size) {
             seq.push_back(i);
             prev = d;
         }
+
+    // ---- How much help to show: full, roots only, or none (play from memory). Auto fades it as you play cleanly
+    int streak = 0;
+    bool missed = false;
+    if (tl && ev > 0)
+        for (int i = std::min(ev, (int)results_.size()) - 1; i >= 0 && streak < 40; --i) {
+            const Judge j = results_[i].judge;
+            if (j == Judge::Pending) continue;
+            if (j == Judge::Miss || j == Judge::WrongPitch) {
+                missed = streak == 0 && tl->events[i].time > pos - 3.0 * speed;  // just now
+                break;
+            }
+            ++streak;
+        }
+    if (holding && holdSince_ < 0) holdSince_ = now;
+    if (!holding) holdSince_ = -1;
+    if (holding && ev >= 0 && ev < (int)results_.size() && results_[ev].attempts > 0) missed = true;  // a wrong note while waiting
+    const int help = std::clamp(settings_.leadHelp, 0, 3);
+    helpLevel_ = help == 3 ? (missed ? 0 : streak < 8 ? 0 : streak < 20 ? 1 : 2) : help;
+    const bool hidden = helpLevel_ == 2;
+    const bool hint = hidden && (missed || (holdSince_ >= 0 && now - holdSince_ > 1.5));
 
     // The whole neck, nut to fret 22, a little wider towards the body as on a real guitar
     const int first = 1, last = 22;
@@ -105,7 +142,7 @@ void App::drawFretboardView(ImVec2 size) {
     for (int i = 0; i < 6; ++i) boardDim_[i] += ((used[i] ? 0.f : dimTarget) - boardDim_[i]) * std::min(1.f, dt * 8.f);
 
     bool hotFret[32] = {};  // fret numbers lit where the next note is
-    if (!seq.empty())
+    if (!seq.empty() && !hidden)
         forNotes(*tl, tl->events[seq[0]], [&](const TimelineNote& n) {
             if (n.fret >= 0 && n.fret < 32) hotFret[n.fret] = true;
         });
@@ -121,7 +158,7 @@ void App::drawFretboardView(ImVec2 size) {
             auto& v = stepsAt[spot(n)];
             if (v.empty() || v.back() != k) v.push_back(k);
         });
-    int seqNotes[4] = {};
+    int seqNotes[8] = {};
     for (int k = 0; k < (int)seq.size(); ++k) forNotes(*tl, tl->events[seq[k]], [&](const TimelineNote&) { ++seqNotes[k]; });
     auto badge = [&](ImVec2 c, float r, const std::vector<int>& v) {  // the other steps on this spot
         if (v.size() < 2) return;
@@ -138,7 +175,138 @@ void App::drawFretboardView(ImVec2 size) {
         dl->AddRect(a, z, IM_COL32(255, 255, 255, 90), 7 * s, 0, 1 * s);
         dl->AddText(boldFont(), fs, ImVec2(a.x + 5 * s, a.y + 2 * s), IM_COL32(235, 235, 240, 255), b);
     };
-    for (int k = (int)seq.size() - 1; k >= 0; --k) {
+    // ---- Fingers for the next steps (single notes), and where the hand sits
+    std::vector<int> stepFret(seq.size(), -1), stepFinger, stepPos;
+    for (size_t k = 0; k < seq.size(); ++k) {
+        int c = 0, f = -1;
+        forNotes(*tl, tl->events[seq[k]], [&](const TimelineNote& n) { ++c, f = n.fret; });
+        if (c == 1) stepFret[k] = f;
+    }
+    fingerRun(stepFret, stepFinger, stepPos);
+    const int handPos = seq.empty() ? 1 : stepPos[0];
+    int chordFinger[6] = {};  // the next step, if it's a chord
+    if (!seq.empty() && seqNotes[0] >= 2) {
+        int fr[6] = {-1, -1, -1, -1, -1, -1};
+        forNotes(*tl, tl->events[seq[0]], [&](const TimelineNote& n) { fr[n.string] = n.fret; });
+        chordFingers(fr, chordFinger);
+    }
+
+    // ---- Roles: the key's scale (pentatonic) around where the hand is, coloured root / chord tone / scale
+    unsigned chordMask = 0, scaleMask = 0;
+    int tonic = keyTonic_;
+    std::string chordLabel;
+    auto roleColor = [&](int midi) {
+        const int pc = midi % 12;
+        return pc == tonic ? kRoot : (chordMask >> pc & 1u) ? kTone : kScale;
+    };
+    if (tl && roles) {
+        if (keyOf_ != tl.get()) {
+            const SongKey k = findKey(*tl);
+            keyTonic_ = k.tonic, keyMinor_ = k.minor, keyOf_ = tl.get();
+            tonic = keyTonic_;
+        }
+        scaleMask = SongKey{keyTonic_, keyMinor_}.pentatonic();
+        chordMask = chordAt(*tl, ev >= 0 ? ev : (int)tl->events.size() - 1, &chordLabel);
+        // Where the hand is: the frets of the next notes, at least four frets wide
+        int lo = 99, hi = -1;
+        for (int k = 0; k < (int)seq.size(); ++k)
+            forNotes(*tl, tl->events[seq[k]], [&](const TimelineNote& n) {
+                if (n.fret > 0) lo = std::min(lo, n.fret), hi = std::max(hi, n.fret);
+            });
+        if (hi < 0) lo = 1, hi = 3;
+        while (hi - lo < 3) (lo > 1 && (hi - lo) % 2) ? --lo : ++hi;
+        lo = std::max(1, lo - (hi - lo < 4 ? 1 : 0));
+        hi = std::min(last, hi);
+        const float r = R0 * 0.8f;
+        for (int st = 0; st < 6; ++st)
+            for (int f = (lo <= 2 ? 0 : lo); f <= hi; ++f) {
+                const int m = (int)tl->song->tuning[st] + tl->song->capo + f, pc = m % 12;
+                if (!stepsAt[st * 32 + f].empty()) continue;  // a note to play: drawn below
+                if (!(scaleMask >> pc & 1u) && !(chordMask >> pc & 1u)) continue;
+                if (hidden || (helpLevel_ == 1 && pc != tonic)) continue;  // fading help
+                const ImVec2 c(fretX(f), strY(st, f));
+                const float rr = f > 0 ? std::min(r, 0.42f * (board.wireX(f) - board.wireX(f - 1))) : r;
+                const ImU32 col = roleColor(m);
+                const float a = col == kScale ? 0.6f : 0.85f;
+                if (f == 0) dl->AddCircle(c, rr, withAlpha(col, a), 24, 2 * s);
+                else dl->AddCircleFilled(c, rr, withAlpha(col, a), 24);
+                if (rr < 7 * s) continue;  // too small for a name
+                char fb[4] = "";
+                if (settings_.leadFingers && f > 0 && f >= handPos && f <= handPos + 3) std::snprintf(fb, sizeof fb, "%d", f - handPos + 1);
+                const char* nm = *fb ? fb : pitchClassName(m);
+                const ImVec2 ts = boldFont()->CalcTextSizeA(rr * 1.05f, FLT_MAX, 0, nm);
+                dl->AddText(boldFont(), rr * 1.05f, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f),
+                            f == 0 ? withAlpha(col, a) : IM_COL32(18, 18, 20, 220), nm);
+            }
+    }
+
+    // ---- Path: a dashed line through the notes in order, from the last two played; technique marks on the way
+    auto centre = [&](int i, ImVec2& c) {  // the middle of an event's notes on the board
+        float x = 0, y = 0;
+        int n = 0;
+        forNotes(*tl, tl->events[i], [&](const TimelineNote& t) {
+            if (t.fret != 0 && (t.fret < first || t.fret > last)) return;
+            x += fretX(t.fret), y += strY(t.string, t.fret), ++n;
+        });
+        if (n) c = ImVec2(x / n, y / n);
+        return n > 0;
+    };
+    if (tl && path && !seq.empty() && !hidden) {
+        std::vector<int> played;  // the last two notes played, newest first
+        std::string last1 = describe(*tl, tl->events[seq[0]]);
+        for (int i = seq[0] - 1; i >= 0 && played.size() < 2 && i > seq[0] - 100; --i) {
+            const std::string d = describe(*tl, tl->events[i]);
+            if (d.empty() || d == last1) continue;
+            played.push_back(i);
+            last1 = d;
+        }
+        std::vector<std::pair<int, bool>> pts;  // event, played
+        for (auto it = played.rbegin(); it != played.rend(); ++it) pts.push_back({*it, true});
+        for (int i : seq) pts.push_back({i, false});
+        auto isChord = [&](int i) {
+            int c = 0;
+            forNotes(*tl, tl->events[i], [&](const TimelineNote&) { ++c; });
+            return c >= 3;
+        };
+        pts.erase(std::remove_if(pts.begin(), pts.end(), [&](const std::pair<int, bool>& p) { return isChord(p.first); }), pts.end());
+        for (size_t k = 0; k < played.size(); ++k) {  // the notes just played, small and dim
+            forNotes(*tl, tl->events[played[k]], [&](const TimelineNote& n) {
+                if (!stepsAt[spot(n)].empty() || (n.fret != 0 && (n.fret < first || n.fret > last))) return;
+                const ImVec2 c(fretX(n.fret), strY(n.string, n.fret));
+                dl->AddCircleFilled(c, R0 * 0.45f, withAlpha(roles ? roleColor(n.midi) : stringColor(n.string), 0.3f), 20);
+            });
+        }
+        for (size_t k = 1; k < pts.size(); ++k) {
+            ImVec2 a, b;
+            if (!centre(pts[k - 1].first, a) || !centre(pts[k].first, b)) continue;
+            const bool done = pts[k].second;
+            dashed(dl, a, b, IM_COL32(255, 255, 255, done ? 50 : 120), 2 * s, 7 * s, 5 * s);
+            // How the second note is reached: hammer-on, pull-off, slide
+            const char* mark = nullptr;
+            forNotes(*tl, tl->events[pts[k].first], [&](const TimelineNote& n) {
+                if (n.flags & NF_Hammer) mark = "h";
+                else if (n.flags & NF_Pull) mark = "p";
+                else if (n.flags & NF_Slide) mark = "/";
+            });
+            if (mark && !done) {
+                const ImVec2 mpt((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+                const ImVec2 ts = boldFont()->CalcTextSizeA(15 * s, FLT_MAX, 0, mark);
+                dl->AddRectFilled(ImVec2(mpt.x - ts.x * 0.5f - 5 * s, mpt.y - ts.y * 0.5f - 1 * s),
+                                  ImVec2(mpt.x + ts.x * 0.5f + 5 * s, mpt.y + ts.y * 0.5f + 1 * s), IM_COL32(20, 22, 30, 230), 6 * s);
+                dl->AddText(boldFont(), 15 * s, ImVec2(mpt.x - ts.x * 0.5f, mpt.y - ts.y * 0.5f), IM_COL32(240, 240, 245, 255), mark);
+            }
+        }
+    }
+
+    if (hidden && hint && !seq.empty())  // play from memory: a dashed ring where the next note is, after a miss or a pause
+        forNotes(*tl, tl->events[seq[0]], [&](const TimelineNote& n) {
+            if (n.fret != 0 && (n.fret < first || n.fret > last)) return;
+            const ImVec2 c(fretX(n.fret), strY(n.string, n.fret));
+            const float R = R0 * 0.9f;
+            for (int i = 0; i < 16; i += 2)
+                dl->PathArcTo(c, R, 6.2832f * i / 16, 6.2832f * (i + 1) / 16, 6), dl->PathStroke(IM_COL32(255, 255, 255, 170), 0, 2 * s);
+        });
+    for (int k = hidden ? -1 : (int)seq.size() - 1; k >= 0; --k) {
         const TimelineEvent& e = tl->events[seq[k]];
         forNotes(*tl, e, [&](const TimelineNote& n) {
             if (n.fret != 0 && (n.fret < first || n.fret > last)) return;
@@ -146,7 +314,16 @@ void App::drawFretboardView(ImVec2 size) {
             if (steps.empty() || steps[0] != k) return;  // drawn as an earlier step
             const ImVec2 c(fretX(n.fret), strY(n.string, n.fret));
             const float R = n.fret > 0 ? std::min(R0, 0.48f * (board.wireX(n.fret) - board.wireX(n.fret - 1))) : R0;  // narrow frets high up
-            const ImU32 col = stringColor(n.string);
+            const ImU32 col = roles ? roleColor(n.midi) : stringColor(n.string);
+            if (path && (n.flags & NF_Bend) && n.fret > 0) {  // a bend: an arrow up from the dot, the way the string is pushed
+                const float ax = c.x + R * 0.95f, ay = c.y, h = std::min(sh * 0.8f, 30 * s);
+                const ImU32 w = IM_COL32(255, 255, 255, k == 0 ? 230 : 130);
+                dl->PathLineTo(ImVec2(ax, ay));
+                dl->PathBezierQuadraticCurveTo(ImVec2(ax + 12 * s, ay), ImVec2(ax + 12 * s, ay - h), 10);
+                dl->PathStroke(w, 0, 2 * s);
+                dl->AddTriangleFilled(ImVec2(ax + 6 * s, ay - h + 2 * s), ImVec2(ax + 18 * s, ay - h + 2 * s), ImVec2(ax + 12 * s, ay - h - 8 * s), w);
+                dl->AddText(boldFont(), 13 * s, ImVec2(ax + 20 * s, ay - h - 6 * s), w, tr("bend"));
+            }
             if (k == 0) {
                 const float pulse = holding ? 0.5f + 0.5f * std::sin((float)now * 6.f) : std::clamp(1.f - until / 1.4f, 0.f, 1.f);
                 dl->AddCircleFilled(c, R * (1.35f + 0.25f * pulse), withAlpha(holding ? P.cyan : col, 0.18f + 0.2f * pulse), 32);
@@ -159,6 +336,9 @@ void App::drawFretboardView(ImVec2 size) {
                 char b[12];
                 const char* nn = settings_.noteNames ? pitchClassName(n.midi) : "";
                 std::snprintf(b, sizeof b, "%s", n.fret == 0 ? nn : std::to_string(n.fret).c_str());
+                const int fg = seqNotes[0] == 1 ? stepFinger[0] : chordFinger[n.string];
+                const bool showFinger = settings_.leadFingers && n.fret > 0 && fg > 0;
+                if (showFinger) std::snprintf(b, sizeof b, "%d", fg);
                 if (*b) {
                     const ImVec2 ts = boldFont()->CalcTextSizeA(R * 1.1f, FLT_MAX, 0, b);
                     dl->AddText(boldFont(), R * 1.1f, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), n.fret == 0 ? col : IM_COL32(18, 18, 20, 255), b);
@@ -169,14 +349,27 @@ void App::drawFretboardView(ImVec2 size) {
                     dl->AddText(boldFont(), 14 * s, ImVec2(c.x + R * 0.8f, c.y - R - ts.y * 0.6f), IM_COL32(240, 240, 245, 230), nm);
                 }
             } else {
-                const float a = 0.55f - 0.12f * k;
+                const float a = std::max(0.22f, 0.55f - (path ? 0.06f : 0.12f) * k);
                 const float r = R * 0.72f;
                 if (n.fret == 0) dl->AddCircle(c, r, withAlpha(col, a), 28, 2.5f * s);
                 else dl->AddCircleFilled(c, r, withAlpha(col, a * 0.8f), 28);
                 char b[12];
                 std::snprintf(b, sizeof b, "%d", k + 1);
-                const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(r * 1.1f, FLT_MAX, 0, b);
-                dl->AddText(ImGui::GetFont(), r * 1.1f, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), withAlpha(IM_COL32(255, 255, 255, 255), a + 0.2f), b);
+                const bool fing = settings_.leadFingers;
+                if (fing) {  // the finger inside (single notes; chords get theirs when they're next), the step number outside
+                    dl->AddText(boldFont(), 12 * s, ImVec2(c.x + r * 0.8f, c.y - r - 8 * s), withAlpha(IM_COL32(255, 255, 255, 255), a + 0.25f), b);
+                    if (stepFinger[k] > 0 && n.fret > 0) std::snprintf(b, sizeof b, "%d", stepFinger[k]);
+                    else b[0] = 0;
+                }
+                const ImVec2 ts = (fing ? boldFont() : ImGui::GetFont())->CalcTextSizeA(r * 1.1f, FLT_MAX, 0, b);
+                dl->AddText(fing ? boldFont() : ImGui::GetFont(), r * 1.1f, ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f),
+                            fing ? IM_COL32(18, 18, 20, 230) : withAlpha(IM_COL32(255, 255, 255, 255), a + 0.2f), b);
+                if (fing && k > 0 && stepPos[k] != stepPos[k - 1] && stepFret[k] > 0) {  // the hand moves here
+                    char sb[32];
+                    std::snprintf(sb, sizeof sb, tr("shift to fret %d"), stepPos[k]);
+                    const ImVec2 st2 = ImGui::CalcTextSize(sb);
+                    dl->AddText(ImVec2(c.x - st2.x * 0.5f, c.y + r + 2 * s), IM_COL32(240, 192, 112, 230), sb);
+                }
             }
             if (k == 0 && seqNotes[0] < 3) badge(c, R, steps);  // "3": this spot comes round again
         });
@@ -223,15 +416,26 @@ void App::drawFretboardView(ImVec2 size) {
                 }
             });
         }
+        if (count < 3) {  // what to do with the note
+            const char* how = nullptr;
+            forNotes(*tl, e, [&](const TimelineNote& n) {
+                if (n.flags & NF_Bend) how = tr("bend it up");
+                else if (n.flags & NF_Hammer) how = tr("hammer-on");
+                else if (n.flags & NF_Pull) how = tr("pull-off");
+                else if (n.flags & NF_Slide) how = tr("slide into it");
+                else if ((n.flags & NF_Vibrato) && !how) how = tr("vibrato");
+            });
+            if (how) sub += std::string(" \xc2\xb7 ") + how;
+        }
         const float tx = rc.x + Rr + 16 * s;
         if (repeats > 1) title += " \xc3\x97" + std::to_string(repeats);  // "Am ×2": strum it twice
         dl->AddText(boldFont(), 32 * s, ImVec2(tx, hy + 6 * s), P.text, title.c_str());
         const float tw = boldFont()->CalcTextSizeA(32 * s, FLT_MAX, 0, title.c_str()).x;
-        dl->AddText(ImGui::GetFont(), 17 * s, ImVec2(tx + tw + 14 * s, hy + 20 * s), subCol, sub.c_str());
+        if (!hidden) dl->AddText(ImGui::GetFont(), 17 * s, ImVec2(tx + tw + 14 * s, hy + 20 * s), subCol, sub.c_str());
         if (holding) {
             const char* w = tr("Waiting for you...");
             dl->AddText(boldFont(), 16 * s, ImVec2(q.x - pad - TextWidth(w) * 1.1f, hy + 20 * s), P.cyan, w);
-        } else if (!then.empty()) {  // the next change after it
+        } else if (!then.empty() && !hidden) {  // the next change after it
             char b[64];
             std::snprintf(b, sizeof b, "%s %s", tr("then"), then.c_str());
             const ImVec2 ts = ImGui::CalcTextSize(b);
@@ -242,6 +446,38 @@ void App::drawFretboardView(ImVec2 size) {
     } else {
         const char* t = tl ? tr("Song finished") : tr("No song yet");
         dl->AddText(boldFont(), 20 * s, ImVec2(p.x + pad, hy + 20 * s), P.textDim, t);
+    }
+
+    // ---- how much help, under the header on the left
+    if (tl && help != 0) {
+        static const char* kLevel[3] = {"full", "roots only", "none, play from memory"};
+        char b[96];
+        if (help == 3) std::snprintf(b, sizeof b, tr("Help: %s \xc2\xb7 %d clean in a row"), tr(kLevel[helpLevel_]), streak);
+        else std::snprintf(b, sizeof b, tr("Help: %s"), tr(kLevel[helpLevel_]));
+        dl->AddText(ImVec2(p.x + pad, hy + headH - ImGui::GetFontSize() - 6 * s), P.textDim, b);
+    }
+
+    // ---- the roles legend, under the header on the right
+    if (tl && roles) {
+        static const char* kNm[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+        char a[48], b[64], c[64];
+        std::snprintf(a, sizeof a, tr("Root %s"), kNm[tonic]);
+        std::snprintf(b, sizeof b, tr("Chord %s"), chordLabel.empty() ? tr("now") : chordLabel.c_str());
+        std::snprintf(c, sizeof c, keyMinor_ ? tr("%s minor pentatonic") : tr("%s major pentatonic"), kNm[tonic]);
+        const char* items[3] = {a, b, c};
+        const ImU32 cols[3] = {kRoot, kTone, kScale};
+        const bool showChord = chordMask != 0;
+        float w = 0;
+        for (int i = 0; i < 3; ++i)
+            if (i != 1 || showChord) w += ImGui::CalcTextSize(items[i]).x + 26 * s;
+        float x = q.x - pad - w;
+        const float y = hy + headH - ImGui::GetFontSize() - 6 * s;
+        for (int i = 0; i < 3; ++i) {
+            if (i == 1 && !showChord) continue;
+            dl->AddCircleFilled(ImVec2(x + 6 * s, y + ImGui::GetFontSize() * 0.5f), 5 * s, cols[i], 16);
+            dl->AddText(ImVec2(x + 15 * s, y), P.textDim, items[i]);
+            x += ImGui::CalcTextSize(items[i]).x + 26 * s;
+        }
     }
 
     // ---- timing strip: the next few seconds, each note a block on a single line; it reaches the marker when due
@@ -269,7 +505,7 @@ void App::drawFretboardView(ImVec2 size) {
             });
             if (cnt == 0) continue;
             const bool done = i < ev;
-            const ImU32 col = cnt >= 3 ? P.accent : stringColor(topSt);
+            const ImU32 col = hidden ? IM_COL32(150, 154, 164, 255) : cnt >= 3 ? P.accent : stringColor(topSt);  // no string colours from memory
             const float m = 9 * s;
             dl->AddRectFilled(ImVec2(std::max(x, sx0), sy0 + m), ImVec2(std::min(std::max(x2, x + 18 * s), sx1), sy1 - m),
                               withAlpha(col, done ? 0.25f : 0.85f), 5 * s);
@@ -280,7 +516,7 @@ void App::drawFretboardView(ImVec2 size) {
                 forNotes(*tl, e, [&](const TimelineNote& n) { if (!first) first = &n; });
                 std::snprintf(b, sizeof b, "%s%d", stringLabel(first->string), first->fret);
             }
-            if (x > sx0 && *b) dl->AddText(ImVec2(x + 4 * s, (sy0 + sy1) * 0.5f - ImGui::GetFontSize() * 0.5f), IM_COL32(18, 18, 20, done ? 120 : 255), b);
+            if (x > sx0 && *b && !hidden) dl->AddText(ImVec2(x + 4 * s, (sy0 + sy1) * 0.5f - ImGui::GetFontSize() * 0.5f), IM_COL32(18, 18, 20, done ? 120 : 255), b);
         }
         dl->AddLine(ImVec2(nowX, sy0 - 2 * s), ImVec2(nowX, sy1 + 2 * s), P.accent, 3 * s);
     }

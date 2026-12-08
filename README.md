@@ -9,7 +9,7 @@ A free, open-source guitar effects processor (dark FL Studio–style UI) and pra
 - **Effects**: the guitar goes into the sound card's 3.5 mm input, through an effect chain, and out of the speakers. On this PC
   (Realtek ALCS1200A on-board audio) the **round-trip latency is about 3.7–4 ms** by default (0 dropouts in long tests);
   with the safety margin at 0.5 ms it gets down to 3.3 ms.
-- **Practice**: 19 built-in beginner lessons, plus import of tabs from the internet (Guitar Pro / MusicXML / MIDI / text tabs).
+- **Practice**: 20 built-in beginner lessons, plus import of tabs from the internet (Guitar Pro / MusicXML / MIDI / text tabs).
   Notes scroll towards you like in a rhythm game while the app listens to your **pitch** and **timing** in real time and tells
   you what was right, what was wrong, and whether you were early or late.
 - Tuner, metronome, looper, and system audio passthrough (practice along with a video).
@@ -118,7 +118,15 @@ Run `guitarstudio --help` for the full list.
 - **Fretboard** (the third option) shows where to play next on a large front-on fretboard, high e on top: the next
   note or chord as big dots with a countdown ring, the three changes after it as faded numbered dots (so you see where
   your hand is going), and a thin timing strip along the bottom. "Am ×2" means play it twice; a small number beside a
-  dot means that spot comes round again at that step.
+  dot means that spot comes round again at that step. Turn on **Roles** to colour notes by the key (root orange, chord
+  tones teal, scale ivory); the pentatonic scale is shown around where you are playing. Turn on **Path** to draw a
+  dashed line from the last notes through the next ones, with hammer-on / pull-off / slide marks along the way. Turn
+  on **Fingers** to see finger numbers (1 index to 4 little finger) in the dots, and the hand position shifts. **Help**
+  can be set to full, roots only, or none at all (play from memory — a dashed ring comes back after a miss or a pause);
+  **Auto** fades the help as you play cleanly and brings it back after mistakes.
+- **Pitch trail** (with the Fretboard view) turns the pitch panel into a lead-guitar trail: bars climb to where bends
+  should reach, vibrato is drawn as a wave, and after each note you see how close the bend came and whether the vibrato
+  was even.
 - **Full screen** (button in the view's corner, Esc to leave; F11 for a fullscreen window) shows only the note view,
   with a floating card for the next note or chord. **N** shows note names on the tiles.
 - **Phrase trainer** loops one phrase and speeds it up: by default it starts at 50%, and every loop that reaches 90% of
@@ -153,9 +161,11 @@ Title, description, section names and lyrics can be written as `English|中文`;
 title: Twinkle Twinkle Little Star|小星星
 bpm: 80
 time: 4/4
+key: C                                   # optional: the key (e.g. Am, G, Eb); otherwise worked out from the notes
 3.0 3.0 2.3 2.3 | 1.0 1.0 2.3/2 |       # string.fret, /2 = half note (quarter by default)
 [G]/2 [C]/2 | [D]v [G]^ r/2 |           # named chords, v ^ strum direction, r rest
 E4/8 F#4 G4 A4                          # note names work too; the fretboard position is chosen automatically
+3.7/4b 3.7/4w                           # b = bend (whole step), w = vibrato
 ```
 
 ## 5. Effects
@@ -228,7 +238,7 @@ it is cleaned up on the next start).
 | ← → | Previous / next note or chord (Shift: previous / next bar) |
 | ↑ ↓ | Speed ±5% |
 | L / W / M / R | Loop / wait mode / metronome / reference |
-| F1–F6 | Effects / Practice / Tuner / Looper / Settings / Strum |
+| F1–F8 | Effects / Practice / Tuner / Looper / Settings / Strum / Fretboard / Chords |
 | Ctrl+O / Ctrl+V | Import song / paste tab |
 | Ctrl + / Ctrl − / Ctrl 0 / Ctrl+wheel | Zoom the UI in / out / back to the default 150% (also − / + buttons in the bottom-left corner; Settings → Interface has 100–200% presets) |
 
@@ -257,7 +267,7 @@ it is cleaned up on the next start).
 
 ```
 src/audio/     ALSA full duplex + auto-calibration, device reservation (D-Bus), rtkit, card mixer, PulseAudio passthrough, engine, looper
-src/dsp/ fx/   DSP building blocks (biquads / oversampling / delay lines / tone stack / WAV) and the 18 effects, presets
+src/dsp/ fx/   DSP building blocks (biquads / oversampling / delay lines / tone stack / WAV) and the 19 effects, presets
 src/analysis/  pitch (McLeod), onsets (log spectral flux), chroma, harmonic salience
 src/practice/  transport (sample-accurate, wait mode / loop / speed), scorer, plucked-string synth (reference), metronome
 src/song/      song model and import (gtab / ASCII / MusicXML / MIDI / Guitar Pro 3-7), automatic fingering, chord library

@@ -1,0 +1,19 @@
+# Built-in lesson. Text fields are bilingual "English|Chinese" (format: src/song/Song.h).
+title: Lesson 20: Bends and Vibrato|第20课 推弦与揉弦
+artist: Exercise|练习
+bpm: 66
+time: 4/4
+level: 3
+key: Am
+desc: Two sounds that make a lead line sing, in the A minor pentatonic box at fret 5. A bend pushes the string up until the note rises a whole step (to the next scale note); vibrato rocks it gently up and down.|让旋律"唱"起来的两种技巧, 用 5 品的 A 小调五声音阶. 推弦: 把弦往上推, 直到音升高一个全音 (到下一个音阶音); 揉弦: 轻轻地上下来回推动琴弦.
+desc: Tip: bend with the ring finger and put the middle and index fingers behind it to help push. Turn on Fretboard view with Roles, Path and Pitch trail to see where each bend should reach.|小贴士: 用无名指推弦, 中指和食指放在后面一起推. 打开指板视图的"音的角色"、"路线"和"音高轨迹", 可以看到每次推弦该推到哪里.
+---
+@Bend_D_to_E|推弦_D_到_E
+3.7/2b 3.7/2b | 3.7/4 3.7/4b 3.7/2b |
+@Bend_G_to_A|推弦_G_到_A
+2.8/2b 2.8/2b | 2.8/4 2.8/4b 2.8/2b |
+@Vibrato|揉弦
+1.5/1w | 2.5/1w | 3.7/1w |
+@Lick|乐句
+3.5/8 3.7/8 3.7/4b 2.5/4 2.8/4 | 1.5/2w r/2 |
+2.8/8 2.5/8 3.7/8 3.5/8 3.7/4b 3.5/4 | 4.7/2w r/2 |

@@ -16,6 +16,7 @@
 //   tuning: E2 A2 D3 G3 B3 E4    optional, string 6 -> string 1 (low -> high)
 //   capo: 0
 //   level: 1                     difficulty 1..5
+//   key: Am                      optional: the key (a root, with "m" for minor); otherwise it's worked out from the notes
 //   desc: description text
 //   ---                          optional separator; the body starts at the first line that is not "key: value"
 //
@@ -30,7 +31,8 @@
 //     E4/4  F#3  Bb3   note names (fingering assigned automatically)
 //     r/4          rest
 //     Suffix modifiers (after the duration, any number): ~ tie to the next note   h hammer-on   p pull-off
-//                  s slide   x dead note   m palm mute   v down strum   ^ up strum    e.g. 3.5/8h  [G]/4v
+//                  s slide   x dead note   m palm mute   b bend (a whole step)   w vibrato   v down strum   ^ up strum
+//                  e.g. 3.5/8h  [G]/4v  3.7/4b
 //     |            bar line (readability + beat-count check, does not affect timing)
 //     @Intro       section marker (up to the next whitespace; use _ for spaces)
 //     "lyric"      attached to the next note event
@@ -94,6 +96,7 @@ struct BarLine { double beat = 0; int number = 1; };         // bar start (gener
 struct Song {
     std::string title, artist, album, source, description;
     int level = 0;                              // difficulty 1..5, 0 = unknown
+    std::string key;                            // "Am", "G" if the song says; empty: worked out from the notes
     int tuning[6] = {64, 59, 55, 50, 45, 40};   // open-string MIDI pitches, [0] = string 1 E4 ... [5] = string 6 E2
     int capo = 0;                               // capo fret. midi = tuning + capo + fret
     std::vector<TempoPoint> tempo;              // sorted by beat, at least 1 entry (beat 0) after finalize()

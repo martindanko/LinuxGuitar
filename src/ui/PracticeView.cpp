@@ -5,6 +5,7 @@
 
 #include "audio/PulseBridge.h"
 #include "common/I18n.h"
+#include "practice/Lead.h"
 #include "ui/App.h"
 #include "ui/Theme.h"
 #include "ui/Widgets.h"
@@ -623,7 +624,13 @@ void App::drawPitchRoll(ImVec2 size) {
     const ImVec2 q(p.x + size.x, p.y + size.y);
     dl->AddRectFilled(p, q, IM_COL32(20, 22, 26, 255), 6 * s);
     dl->PushClipRect(p, q, true);
-    dl->AddText(ImVec2(p.x + 8 * s, p.y + 4 * s), P.textDim, tr("Blocks = notes to play, line = your pitch"));
+    const bool trail = settings_.laneBoard && settings_.leadTrail;  // the lead view's pitch trail
+    dl->AddText(ImVec2(p.x + 8 * s, p.y + 4 * s), P.textDim,
+                trail ? tr("Pitch trail: bars = where to be, line = your pitch") : tr("Blocks = notes to play, line = your pitch"));
+    if (trail && tl && keyOf_ != tl.get()) {
+        const SongKey k = findKey(*tl);
+        keyTonic_ = k.tonic, keyMinor_ = k.minor, keyOf_ = tl.get();
+    }
     // Pitch range
     int lo = 52, hi = 72;
     if (tl && !tl->notes.empty()) {
@@ -632,7 +639,7 @@ void App::drawPitchRoll(ImVec2 size) {
         for (auto& n : tl->notes) {
             if (n.flags & NF_Dead) continue;
             lo = std::min(lo, n.midi);
-            hi = std::max(hi, n.midi);
+            hi = std::max(hi, n.midi + (trail && (n.flags & NF_Bend) ? 2 : 0));
         }
         lo -= 3;
         hi += 3;
@@ -661,6 +668,7 @@ void App::drawPitchRoll(ImVec2 size) {
     const uint64_t nowFrame = pa.frameClock();
     const int lat = engine_.outputLatencyFrames();
     auto XF = [&](double frame) { return nowX + (float)((frame - (double)nowFrame) / fs * pps); };
+    analyzer_.copyHistory(nowFrame > (uint64_t)(fs * 12) ? nowFrame - (uint64_t)(fs * 12) : 0, pitchHist_);
     // Expected notes
     if (tl) {
         const double pos = pa.position();
@@ -677,18 +685,67 @@ void App::drawPitchRoll(ImVec2 size) {
             else
                 continue;
             const Judge j = r ? r->judge : Judge::Pending;
+            const unsigned chord = trail && settings_.leadRoles ? chordAt(*tl, i) : 0;
             for (int k = 0; k < e.noteCount; ++k) {
                 const TimelineNote& n = tl->notes[e.firstNote + k];
                 if (!n.playable()) continue;
-                float x0 = XF(f0), x1 = XF(f0 + n.dur / speed * fs);
+                const double f1 = f0 + n.dur / speed * fs;
+                float x0 = XF(f0), x1 = std::max(XF(f1), x0 + 6 * s);
                 float y = Y((float)n.midi), hh = std::max(3.f * s, (Y(0) - Y(1)) * 0.42f);
                 ImU32 c = j == Judge::Pending ? stringColor(n.string) : judgeColor(j);
-                dl->AddRectFilled(ImVec2(x0, y - hh), ImVec2(std::max(x1, x0 + 6 * s), y + hh), withAlpha(c, j == Judge::Pending ? 0.45f : 0.6f), 3 * s);
+                if (!trail) {
+                    dl->AddRectFilled(ImVec2(x0, y - hh), ImVec2(x1, y + hh), withAlpha(c, j == Judge::Pending ? 0.45f : 0.6f), 3 * s);
+                    continue;
+                }
+                // The trail: role colours (with Roles on), calm bars; a bend climbs to where it should reach
+                if (settings_.leadRoles) {
+                    const int pc = n.midi % 12;
+                    c = pc == keyTonic_ ? kLeadRoot : (chord >> pc & 1u) ? kLeadChord : kLeadScale;
+                }
+                const float a = j == Judge::Pending ? 0.5f : 0.35f;  // played ones step back
+                if (n.flags & NF_Bend) {
+                    const float yt = Y((float)n.midi + 2.f), xa = x0 + (x1 - x0) * 0.25f, xb = x0 + (x1 - x0) * 0.42f;
+                    dl->AddRectFilled(ImVec2(x0, y - hh), ImVec2(xa, y + hh), withAlpha(c, a), 3 * s);
+                    dl->AddQuadFilled(ImVec2(xa, y - hh), ImVec2(xb, yt - hh), ImVec2(xb, yt + hh), ImVec2(xa, y + hh), withAlpha(c, a));
+                    dl->AddRectFilled(ImVec2(xb, yt - hh), ImVec2(x1, yt + hh), withAlpha(c, a), 3 * s);
+                } else {
+                    dl->AddRectFilled(ImVec2(x0, y - hh), ImVec2(x1, y + hh), withAlpha(c, a), 3 * s);
+                }
+                if (n.flags & NF_Vibrato) {  // a small wave along the bar
+                    ImVec2 prevW(-1, 0);
+                    for (float x = x0 + (x1 - x0) * 0.25f; x <= x1; x += 2 * s) {
+                        const ImVec2 w(x, y + hh * 0.7f * std::sin((x - x0) / (9 * s)));
+                        if (prevW.x >= 0) dl->AddLine(prevW, w, withAlpha(c, 0.7f), 1.5f * s);
+                        prevW = w;
+                    }
+                }
+                // How it went, once the note is over
+                if ((n.flags & (NF_Bend | NF_Vibrato)) && f1 < (double)nowFrame && x1 > left) {
+                    std::string say;
+                    bool good = true;
+                    if (n.flags & NF_Bend) {
+                        BendCheck bc = checkBend(pitchHist_, (uint64_t)f0, (uint64_t)f1, n.midi);
+                        say = describeBend(bc);
+                        // Good if the bend reached 88–115% of a whole-step target (bend reaches >= 1.76, <= 2.30).
+                        if (bc.heard && (bc.reached < 1.76f || bc.reached > 2.30f)) good = false;
+                    }
+                    if (n.flags & NF_Vibrato) {
+                        const float base = (float)n.midi + ((n.flags & NF_Bend) ? 2.f : 0.f);
+                        VibratoCheck vc = checkVibrato(pitchHist_, (uint64_t)f0, (uint64_t)f1, base, fs);
+                        const std::string v = describeVibrato(vc);
+                        if (!v.empty()) say += (say.empty() ? "" : "   ") + v;
+                        // Good if the vibrato has enough swings and is even; width doesn't have a "right" answer.
+                        if (vc.heard && (vc.swings < 3 || vc.width < 0.12f || vc.evenness < 0.7f)) good = false;
+                    }
+                    if (!say.empty()) {
+                        const float ty = Y((float)n.midi + ((n.flags & NF_Bend) ? 2.f : 0.f)) - hh - ImGui::GetFontSize() - 2 * s;
+                        dl->AddText(ImVec2(std::max(x0, left), std::max(top, ty)), good ? IM_COL32(159, 216, 200, 255) : IM_COL32(240, 192, 112, 255), say.c_str());
+                    }
+                }
             }
         }
     }
-    // The pitch you play
-    analyzer_.copyHistory(nowFrame > (uint64_t)(fs * 12) ? nowFrame - (uint64_t)(fs * 12) : 0, pitchHist_);
+    // The pitch you play (copied above)
     ImVec2 prev(-1, -1);
     float prevM = -100;
     for (const auto& pt : pitchHist_) {
@@ -726,7 +783,11 @@ void App::drawInfoPanel(ImVec2 size) {
         expected = tl->expectedMidis(ev);
         ImGui::TextDisabled("%s", practice_.audio().holding() ? tr("Play now:") : tr("Next:"));
         const float diagH = std::min(150.f * s, size.y * 0.42f);
-        if (e.noteCount >= 3) {
+        if (settings_.laneBoard && helpLevel_ == 2) {  // the Fretboard view's help is off: don't give it away here
+            ImGui::PushFont(boldFont(), ImGui::GetStyle().FontSizeBase * 1.4f);
+            ImGui::TextUnformatted(tr("From memory"));
+            ImGui::PopFont();
+        } else if (e.noteCount >= 3) {
             int shape[6];
             eventShape(*tl, e, shape);
             ImVec2 dp = ImGui::GetCursorScreenPos();

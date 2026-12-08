@@ -161,6 +161,27 @@ void App::drawPhraseTrainerMenu() {
     ImGui::PopStyleVar();
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", tr("Note view: flat lane, 3D with notes coming toward you, or a fretboard showing where to play next"));
+    if (settings_.laneBoard) {
+        ImGui::SameLine(0, 10 * s);
+        ToggleChip(tr("Roles"), &settings_.leadRoles, P.accent,
+                   tr("Colour notes by their role: the key's root orange, the current chord's notes teal, the rest of the scale ivory. The scale is shown around where you're playing"));
+        ImGui::SameLine(0, 6 * s);
+        ToggleChip(tr("Path"), &settings_.leadPath, P.accent,
+                   tr("Join the next notes with a numbered line, and mark bends, hammer-ons, pull-offs and slides"));
+        ImGui::SameLine(0, 6 * s);
+        ToggleChip(tr("Pitch trail"), &settings_.leadTrail, P.accent,
+                   tr("In the pitch panel below: show where a bend should reach, and say how each bend and vibrato went"));
+        ImGui::SameLine(0, 6 * s);
+        ToggleChip(tr("Fingers"), &settings_.leadFingers, P.accent,
+                   tr("Finger numbers in the dots (1 index .. 4 little finger), and where the hand moves to a new position"));
+        ImGui::SameLine(0, 6 * s);
+        const char* helps[4] = {tr("Help: full"), tr("Help: roots only"), tr("Help: none"), tr("Help: auto")};
+        ImGui::SetNextItemWidth(TextWidth(helps[1]) + 40 * s);
+        settings_.leadHelp = std::clamp(settings_.leadHelp, 0, 3);
+        ImGui::Combo("##leadhelp", &settings_.leadHelp, helps, 4);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", tr("How much the fretboard shows. Full: every note. Roots only: the scale shows just its roots. None: play from memory; a hint comes back after a miss or a pause. Auto: fades as you play cleanly, comes back after mistakes"));
+    }
     ImGui::SameLine(0, 10 * s);
     refreshPhrases();
     ImGui::BeginDisabled(phrases_.empty());
