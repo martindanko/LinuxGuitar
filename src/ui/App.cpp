@@ -44,6 +44,7 @@ bool App::init() {
 
     library_.loadScores(dataDir() + "/scores.tsv");
     library_.loadPhraseScores(dataDir() + "/phrase_scores.tsv");
+    loadScaleProgress();
     library_.scan(builtinSongDir(), userSongDir());
     if (!opt_.simulate) PulseBridge::cleanupStale();  // test instances (no sound card) never touch PulseAudio
     analyzer_.setFrameCallback([this](const AnalysisFrame& f) {
@@ -100,6 +101,7 @@ void App::shutdown() {
               presetToText(engine_.currentPreset(curPreset_.empty() ? "Last settings" : curPreset_)));  // English; shown with tr()
     library_.saveScores(dataDir() + "/scores.tsv");
     library_.savePhraseScores(dataDir() + "/phrase_scores.tsv");
+    saveScaleProgress();
     if (neckScene_) neckScene_->release();  // while the GL context is still current
     neckScene_.reset();
     const EngineStatus st = engine_.status();
@@ -296,6 +298,11 @@ void App::syncPractice() {
     pa.freeBeatsPerBar = settings_.beatsPerBar;
     practice_.tolerance = settings_.tolerance;
     practice_.latencyOffsetMs = settings_.latencyOffsetMs;
+    if (scOn_) {  // a Scales drill: its own tempo, no waiting; Run keeps the beat
+        pa.speed = (float)(scSession_ == 1 ? scTempo_ / 60.0 : 1.0);
+        pa.waitMode = settings_.scWait;  // only notes you play wait; a call plays through
+        pa.metronome = (scSession_ == 1 && !settings_.scWait) || settings_.metronome;
+    }
     const int lat = engine_.outputLatencyFrames();
     practice_.setOutputLatency(lat);
     pa.demoLatencyFrames = lat;
@@ -671,7 +678,7 @@ int App::nextEventIndex() const {
     const PracticeAudio& pa = practice_.audio();
     if (pa.holding()) return pa.waitingEvent();
     int i = tl->eventAt(heardPos_ - 0.02);
-    while (i < (int)tl->events.size() && !tl->events[i].judged) ++i;
+    while (i < (int)tl->events.size() && !tl->events[i].judged && !tl->events[i].listen) ++i;  // a call counts: listen to it
     return i < (int)tl->events.size() ? i : -1;
 }
 
@@ -720,6 +727,10 @@ void App::handleShortcuts() {
         chordsKeys();
         return;
     }
+    if (tab_ == Tab::Scales) {
+        scalesKeys();
+        return;
+    }
     PracticeAudio& pa = practice_.audio();
     auto tl = practice_.timeline();
     if (ImGui::IsKeyPressed(ImGuiKey_Space, false) && tl) {
@@ -731,6 +742,7 @@ void App::handleShortcuts() {
     if (ImGui::IsKeyPressed(ImGuiKey_W, false)) settings_.waitMode = !settings_.waitMode;
     if (ImGui::IsKeyPressed(ImGuiKey_N, false)) settings_.noteNames = !settings_.noteNames;
     if (ImGui::IsKeyPressed(ImGuiKey_M, false)) settings_.metronome = !settings_.metronome;
+    if (ImGui::IsKeyPressed(ImGuiKey_T, false) && settings_.laneBoard) settings_.tabView = !settings_.tabView;
     if (ImGui::IsKeyPressed(ImGuiKey_R, false)) settings_.reference = !settings_.reference;
     if (ImGui::IsKeyPressed(ImGuiKey_L, false) && tl) {
         bool on = !pa.loopOn.load();
@@ -801,7 +813,11 @@ void App::frame() {
     }
     refreshPhrases();
     stepTrainer();
-    if (practice_.takeFinished()) {
+    stepScaleSession();
+    const bool finished = practice_.takeFinished();  // true once per finished run
+    if (finished && scOn_) {
+        onScaleSessionFinished();  // a drill: not the open song's score
+    } else if (finished) {
         auto ps = practice_.passes();
         if (!ps.empty()) {
             lastSummary_ = ps.back();
@@ -861,6 +877,7 @@ void App::frame() {
         case Tab::Strum: drawStrum(); break;
         case Tab::Fretboard: drawFretboardTab(); break;
         case Tab::Chords: drawChordsTab(); break;
+        case Tab::Scales: drawScalesTab(); break;
         default: break;
     }
     ImGui::EndChild();
@@ -896,23 +913,30 @@ void App::drawTopBar(float h) {
     {
         ImGui::SetCursorScreenPos(ImVec2(x, p.y + 10 * s));
         const ImVec2 cp = ImGui::GetCursorScreenPos();
-        const float cw = 150 * s, ch = h - 20 * s;
+        // The box fits its text (the latency line and the small rate / period / CPU line), at least 150 px
+        char line1[96], line2[96];
+        if (st.simulated) std::snprintf(line1, sizeof line1, "%s", tr("No sound card"));
+        else if (st.pulseOutput) std::snprintf(line1, sizeof line1, tr("Latency %.0f ms"), engine_.roundTripMs());
+        else std::snprintf(line1, sizeof line1, tr("Latency %.1f ms"), engine_.roundTripMs());
+        std::snprintf(line2, sizeof line2, tr("%u Hz · period %u · CPU %.0f%%"), st.rate, st.period, engine_.cpuLoad() * 100.f);
+        ImGui::PushFont(boldFont(), 0.f);
+        const float w1 = ImGui::CalcTextSize(line1).x;
+        ImGui::PopFont();
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.78f);  // the small line, as drawn below
+        const float w2 = ImGui::CalcTextSize(line2).x;
+        ImGui::PopFont();
+        const float cw = std::max(150 * s, 26 * s + std::max(w1, w2) + 10 * s), ch = h - 20 * s;
         ImGui::InvisibleButton("##status", ImVec2(cw, ch));
         if (ImGui::IsItemClicked()) tab_ = Tab::Settings;
         const bool warn = ImGui::GetTime() < xrunWarnUntil_;
         ImU32 col = st.simulated ? P.red : (warn || engine_.roundTripMs() > 20.f ? P.yellow : P.green);
         dl->AddRectFilled(cp, ImVec2(cp.x + cw, cp.y + ch), IM_COL32(30, 33, 38, 255), 6 * s);
         dl->AddCircleFilled(ImVec2(cp.x + 14 * s, cp.y + ch * 0.5f), 5 * s, col);
-        char b[96];
-        if (st.simulated) std::snprintf(b, sizeof b, "%s", tr("No sound card"));
-        else if (st.pulseOutput) std::snprintf(b, sizeof b, tr("Latency %.0f ms"), engine_.roundTripMs());
-        else std::snprintf(b, sizeof b, tr("Latency %.1f ms"), engine_.roundTripMs());
         ImGui::PushFont(boldFont(), 0.f);
-        dl->AddText(ImVec2(cp.x + 26 * s, cp.y + 3 * s), P.text, b);
+        dl->AddText(ImVec2(cp.x + 26 * s, cp.y + 3 * s), P.text, line1);
         ImGui::PopFont();
-        std::snprintf(b, sizeof b, tr("%u Hz · period %u · CPU %.0f%%"), st.rate, st.period, engine_.cpuLoad() * 100.f);
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.78f);
-        dl->AddText(ImVec2(cp.x + 26 * s, cp.y + ch - ImGui::GetFontSize() - 3 * s), P.textDim, b);
+        dl->AddText(ImVec2(cp.x + 26 * s, cp.y + ch - ImGui::GetFontSize() - 3 * s), P.textDim, line2);
         ImGui::PopFont();
         if (ImGui::IsItemHovered()) {
             ImGui::BeginTooltip();
@@ -1023,7 +1047,7 @@ void App::drawNav(float w) {
     };
     static const Item items[] = {{Tab::Rack, "Effects"}, {Tab::Practice, "Practice"}, {Tab::Tuner, "Tuner"},
                                  {Tab::Looper, "Looper"}, {Tab::Settings, "Settings"}, {Tab::Strum, "Strum"},
-                                 {Tab::Fretboard, "Fretboard"}, {Tab::Chords, "Chords"}};
+                                 {Tab::Fretboard, "Fretboard"}, {Tab::Chords, "Chords"}, {Tab::Scales, "Scales"}};
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImGui::Dummy(ImVec2(0, 8 * s));
     for (const auto& it : items) {
@@ -1047,7 +1071,8 @@ void App::drawNav(float w) {
         ImGui::PopID();
     }
     // Bottom: language, UI size, looper state, current preset
-    ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 205 * s);
+    // Pinned to the bottom, unless the window is too short: then it follows the tabs (the panel scrolls with the wheel)
+    ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY() + 12 * s, ImGui::GetWindowHeight() - 205 * s));
     ImGui::Indent(10 * s);
     const float bw = 26 * s;
     const float rowW = ImGui::GetContentRegionAvail().x - 8 * s;

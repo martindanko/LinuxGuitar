@@ -24,7 +24,7 @@ std::shared_ptr<SongTimeline> SongTimeline::build(std::shared_ptr<const Song> so
         te.strum = e.strum;
         te.chordName = e.chordName;
         te.lyric = e.lyric;
-        bool any = false, allLegato = true;
+        bool any = false, allLegato = true, allListen = true;
         for (const SongNote& n : e.notes) {
             if (n.string < 0 || n.string > 5) continue;
             TimelineNote tn;
@@ -37,11 +37,14 @@ std::shared_ptr<SongTimeline> SongTimeline::build(std::shared_ptr<const Song> so
             if (tn.playable()) {
                 any = true;
                 if (!(n.flags & (NF_Hammer | NF_Pull | NF_Slide))) allLegato = false;
+                if (!(n.flags & NF_Listen)) allListen = false;
             }
         }
         te.noteCount = (int)tl->notes.size() - te.firstNote;
         if (te.noteCount == 0) continue;
-        te.judged = any;
+        te.listen = any && allListen;
+        te.judged = any && !te.listen;
+        if (te.listen) tl->hasListen = true;
         te.legato = any && allLegato;
         if (te.judged) ++tl->judgedCount;
         tl->events.push_back(std::move(te));

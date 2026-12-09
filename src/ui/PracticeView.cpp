@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <ctime>
 
 #include "audio/PulseBridge.h"
 #include "common/I18n.h"

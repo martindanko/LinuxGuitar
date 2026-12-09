@@ -25,6 +25,7 @@ struct TimelineEvent {
     int firstNote = 0, noteCount = 0;
     bool judged = false;  // has notes to play (not only ties / dead notes)
     bool legato = false;  // all hammer-ons/pull-offs/slides: no clear onset required
+    bool listen = false;  // a call (call and response): the app plays it, nothing to judge
     int bar = 0;          // bar index (0-based)
     Strum strum = Strum::None;
     std::string chordName, lyric;
@@ -41,6 +42,7 @@ struct SongTimeline {
     double length = 0;                   // seconds; the run ends here
     double countInBeatSec = 0.6;         // count-in click spacing (metronome beat of the first bar)
     int judgedCount = 0;
+    bool hasListen = false;  // call and response: the reference plays only the calls, never your answers
     int endBeats = 0;                    // what build() was given
 
     // endBeats > 0: the run ends that many metronome beats after the last note, instead of at the end of the last bar

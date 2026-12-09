@@ -32,6 +32,7 @@
 //     r/4          rest
 //     Suffix modifiers (after the duration, any number): ~ tie to the next note   h hammer-on   p pull-off
 //                  s slide   x dead note   m palm mute   b bend (a whole step)   w vibrato   v down strum   ^ up strum
+//                  c call: the app plays it and you listen (call and response); not scored
 //                  e.g. 3.5/8h  [G]/4v  3.7/4b
 //     |            bar line (readability + beat-count check, does not affect timing)
 //     @Intro       section marker (up to the next whitespace; use _ for spaces)
@@ -67,6 +68,7 @@ enum NoteFlags : uint32_t {
     NF_LetRing     = 1u << 9,  // let ring
     NF_Ghost       = 1u << 10, // ghost note
     NF_Accent      = 1u << 11, // accent
+    NF_Listen      = 1u << 12, // call (call and response): the app plays it, you listen; not judged
 };
 
 struct SongNote {
@@ -161,6 +163,38 @@ bool chordShape(const std::string& name, int fretsLowToHigh[6]);
 // Names a chord from the MIDI notes sounding (any order, duplicates fine), e.g. "D/F#", "Am7", "E5"; the lowest note
 // is the bass. Empty if fewer than two pitch classes or nothing fits.
 std::string nameChord(const std::vector<int>& midi);
+// ---- Scales, boxes and generated drills (Drills.cpp)
+enum class ScaleType { MinorPent, MajorPent, Blues, Major, Minor };
+constexpr int kScaleTypes = 5;
+const char* scaleTypeName(ScaleType t);   // "minor pentatonic" ... (English; translate with tr())
+bool scaleIsMinor(ScaleType t);
+unsigned scaleMask(int tonic, ScaleType t);  // pitch classes, bit 0 = C
+int scaleBoxCount(ScaleType t);              // 5 for the pentatonics and blues, 7 for major and minor
+const char* pitchClassLabel(int pc);         // "C" "C#" "D" "Eb" ...
+// The notes of box `box` (0-based), low to high: (string 0 = high e .. 5 = low E, fret). Box 0 starts on the tonic on
+// the low E string; each next box starts a scale note higher. Two notes per string for the pentatonics (plus the
+// blue note for the blues scale), three for major and minor.
+std::vector<std::pair<int, int>> scaleBox(int tonic, ScaleType t, int box);
+// Shapes: which notes of the scale to show and drill. Full: the whole neck (frets 0..21). Caged: five shapes (for the
+// pentatonics and blues, their boxes; for major and minor, the pentatonic box filled in with the two extra notes).
+// Nps: three notes per string, seven positions, major and minor only (their boxes). Range: every scale note in frets
+// from .. from+width-1. Notes come string by string from low E up, frets rising.
+enum class ShapeSys { Full, Caged, Nps, Range };
+struct ScaleShape {
+    ShapeSys sys = ShapeSys::Caged;
+    int index = 0, from = 5, width = 4;
+};
+int shapeCount(ScaleType t, ShapeSys sys);  // 0 when the scale doesn't have that kind (3-NPS on a pentatonic)
+std::vector<std::pair<int, int>> scaleShape(int tonic, ScaleType t, const ScaleShape& sh);
+std::string shapeLabel(const ScaleShape& sh, bool zh = false);  // "CAGED shape 2", "frets 5-8" ...
+// The order a drill plays the box's notes in (indices into scaleBox): pattern 0 up and down, 1 in threes
+std::vector<int> scaleDrillOrder(int notes, int pattern);
+// A scale-positions drill as .gtab text: pattern 0 up and down, 1 in threes
+std::string scaleDrillGtab(int tonic, ScaleType t, const ScaleShape& sh, int pattern, int bpm);
+// Call and response as .gtab text: each round, a short lick in the box played for you (marked c), then the same lick
+// for you to play back. Licks get longer as the rounds go on; seed picks them.
+std::string callResponseGtab(int tonic, ScaleType t, const ScaleShape& sh, int rounds, int bpm, unsigned seed);
+
 // Registers the Chinese translations of song-module messages (implemented in song/I18nZh.cpp).
 void registerSongTranslations();
 

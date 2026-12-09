@@ -18,6 +18,7 @@
 #include "ui/FileDialog.h"
 #include "ui/Library.h"
 #include "ui/Settings.h"
+#include "ui/TabStrip.h"
 
 namespace gs {
 
@@ -34,7 +35,7 @@ struct AppOptions {
     float dpiScale = 1.f;  // UI scale suggested by the screen DPI
 };
 
-enum class Tab { Rack = 0, Practice, Tuner, Looper, Settings, Strum, Fretboard, Chords, Count };
+enum class Tab { Rack = 0, Practice, Tuner, Looper, Settings, Strum, Fretboard, Chords, Scales, Count };
 
 // Registers the Chinese catalog for UI strings (ui/I18nZh.cpp)
 void registerUiTranslations();
@@ -228,6 +229,37 @@ private:
     void drawFretboardTab();
     void listenFretboard();
     void fretboardKeys();
+    // ScalesTab.cpp: pick a scale and practise it (Explore, Run, Call and response)
+    void drawScalesTab();
+    void scalesKeys();
+    void startScaleSession(int mode);  // 1 run, 2 call and response: a generated drill on the practice engine
+    void stopScaleSession();           // back to the song that was open
+    void stepScaleSession();           // every frame: Run's tempo after each loop, leaving the tab
+    void onScaleSessionFinished();
+    void loadScaleProgress();
+    void saveScaleProgress() const;
+    // Tab view: the song's tab, built once per timeline (and Roles setting)
+    std::vector<ui::TabColumn> tabCols_;
+    std::vector<int> tabColOfEvent_;          // event -> its column (or the next one)
+    std::vector<std::string> tabBarNames_;    // a chord name where the chord changes
+    const SongTimeline* tabColsOf_ = nullptr;
+    bool tabColsRoles_ = false;
+    ui::TabPage tabPagePractice_, tabPageScales_;
+    void drawTabView(ImVec2 size);
+    std::string scaleKey(int box) const;  // progress key of a box of the chosen key and scale
+    bool scOn_ = false;                   // a Run or Call and response is on the practice engine
+    int scSession_ = 0;                   // which: 1 run, 2 call and response
+    double scTempo_ = 70;                 // Run: the tempo now
+    int scLastPass_ = 0;
+    std::string scMsg_;                   // the last thing worth saying ("Clean run! 74 -> 78 BPM")
+    ImU32 scMsgCol_ = 0;
+    std::vector<bool> scFound_;           // Explore: box notes found
+    size_t scHeardSeen_ = 0;              // Explore: heard_ entries already looked at
+    int scStage_ = 0;                     // Explore: 0 every dot, 1 roots only, 2 none (from memory)
+    std::string scWhat_;                  // key, scale and box the state above belongs to
+    int scWrongMidi_ = -1;                // Explore: the last note outside the scale
+    double scWrongAt_ = -10;
+    std::map<std::string, std::pair<int, long long>> scProg_;  // box -> (best Run tempo, last practised, unix time)
     // Chords tab (ChordsTab.cpp): a chord-change drill, each strum checked string by string
     void drawChordsTab();
     void chordsKeys();

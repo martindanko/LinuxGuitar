@@ -11,6 +11,7 @@
 #include "practice/Lead.h"
 #include "ui/App.h"
 #include "ui/FretboardDraw.h"
+#include "ui/TabStrip.h"
 #include "ui/Theme.h"
 #include "ui/Widgets.h"
 
@@ -32,7 +33,7 @@ void forNotes(const SongTimeline& tl, const TimelineEvent& e, F f) {
 // What an event asks for: the chord's name, or "B 0" / "G 2 D 2" for a note or two; "" if nothing to play
 std::string describe(const SongTimeline& tl, const TimelineEvent& x) {
     int c = 0;
-    std::string d;
+    std::string d = x.listen ? std::string(tr("listen")) + " " : std::string();  // a call isn't the same step as its answer
     forNotes(tl, x, [&](const TimelineNote& n) {
         ++c;
         char b[16];
@@ -60,6 +61,10 @@ void dashed(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 col, float w, float dash, 
 }  // namespace
 
 void App::drawFretboardView(ImVec2 size) {
+    if (settings_.tabView && practice_.timeline()) {
+        drawTabView(size);
+        return;
+    }
     const float s = S();
     const ImVec2 p = ImGui::GetCursorScreenPos(), q(p.x + size.x, p.y + size.y);
     ImGui::Dummy(size);
@@ -122,7 +127,7 @@ void App::drawFretboardView(ImVec2 size) {
     const float headH = 64 * s, stripH = 46 * s, numH = 22 * s, pad = 16 * s;
     const float bx1 = q.x - pad;
     const float bottom = q.y - stripH - numH - 20 * s;                          // room for header and board
-    const float boardH = std::min(bottom - p.y - headH, 6 * 76 * s) * 0.72f;  // strings a little closer together           // not too tall in full screen
+    const float boardH = std::max(30 * s, std::min(bottom - p.y - headH, 6 * 76 * s) * 0.72f);  // never negative, however small the window  // strings a little closer together           // not too tall in full screen
     const float hy = p.y + (bottom - p.y - headH - boardH) * 0.5f;             // header top: the pair is centred
     const float sh = boardH / 6.f, by0 = hy + headH + sh * 0.5f, by1 = by0 + 5 * sh;
     Board board = makeBoard(p.x + pad, bx1, by0, by1, first, last);
@@ -149,7 +154,7 @@ void App::drawFretboardView(ImVec2 size) {
     drawBoard(dl, board, boardDim_, hotFret, p.x + pad);
 
     // ---- the dots: later notes first (faded, numbered), the next one last (big, on top)
-    const float R0 = std::min(sh * 0.42f, 20 * s);
+    const float R0 = std::max(3 * s, std::min(sh * 0.42f, 20 * s));
     // Which steps land on each spot (string, fret); a spot is drawn once, as its earliest step
     std::vector<std::vector<int>> stepsAt(6 * 32);
     auto spot = [](const TimelineNote& n) { return n.string * 32 + std::clamp(n.fret, 0, 31); };
@@ -192,7 +197,7 @@ void App::drawFretboardView(ImVec2 size) {
     }
 
     // ---- Roles: the key's scale (pentatonic) around where the hand is, coloured root / chord tone / scale
-    unsigned chordMask = 0, scaleMask = 0;
+    unsigned chordMask = 0, scaleBits = 0;
     int tonic = keyTonic_;
     std::string chordLabel;
     auto roleColor = [&](int midi) {
@@ -205,7 +210,8 @@ void App::drawFretboardView(ImVec2 size) {
             keyTonic_ = k.tonic, keyMinor_ = k.minor, keyOf_ = tl.get();
             tonic = keyTonic_;
         }
-        scaleMask = SongKey{keyTonic_, keyMinor_}.pentatonic();
+        const int sc = std::clamp(settings_.leadScale, 0, kScaleTypes);
+        scaleBits = sc == 0 ? SongKey{keyTonic_, keyMinor_}.pentatonic() : scaleMask(tonic, (ScaleType)(sc - 1));
         chordMask = chordAt(*tl, ev >= 0 ? ev : (int)tl->events.size() - 1, &chordLabel);
         // Where the hand is: the frets of the next notes, at least four frets wide
         int lo = 99, hi = -1;
@@ -222,7 +228,7 @@ void App::drawFretboardView(ImVec2 size) {
             for (int f = (lo <= 2 ? 0 : lo); f <= hi; ++f) {
                 const int m = (int)tl->song->tuning[st] + tl->song->capo + f, pc = m % 12;
                 if (!stepsAt[st * 32 + f].empty()) continue;  // a note to play: drawn below
-                if (!(scaleMask >> pc & 1u) && !(chordMask >> pc & 1u)) continue;
+                if (!(scaleBits >> pc & 1u) && !(chordMask >> pc & 1u)) continue;
                 if (hidden || (helpLevel_ == 1 && pc != tonic)) continue;  // fading help
                 const ImVec2 c(fretX(f), strY(st, f));
                 const float rr = f > 0 ? std::min(r, 0.42f * (board.wireX(f) - board.wireX(f - 1))) : r;
@@ -429,6 +435,11 @@ void App::drawFretboardView(ImVec2 size) {
         }
         const float tx = rc.x + Rr + 16 * s;
         if (repeats > 1) title += " \xc3\x97" + std::to_string(repeats);  // "Am ×2": strum it twice
+        if (e.listen) {  // call and response: this one is played for you
+            title = std::string(tr("Listen")) + ": " + title;
+            sub = tr("then play it back");
+            subCol = P.cyan;
+        }
         dl->AddText(boldFont(), 32 * s, ImVec2(tx, hy + 6 * s), P.text, title.c_str());
         const float tw = boldFont()->CalcTextSizeA(32 * s, FLT_MAX, 0, title.c_str()).x;
         if (!hidden) dl->AddText(ImGui::GetFont(), 17 * s, ImVec2(tx + tw + 14 * s, hy + 20 * s), subCol, sub.c_str());
@@ -463,7 +474,9 @@ void App::drawFretboardView(ImVec2 size) {
         char a[48], b[64], c[64];
         std::snprintf(a, sizeof a, tr("Root %s"), kNm[tonic]);
         std::snprintf(b, sizeof b, tr("Chord %s"), chordLabel.empty() ? tr("now") : chordLabel.c_str());
-        std::snprintf(c, sizeof c, keyMinor_ ? tr("%s minor pentatonic") : tr("%s major pentatonic"), kNm[tonic]);
+        const int sc = std::clamp(settings_.leadScale, 0, kScaleTypes);
+        const ScaleType st = sc == 0 ? (keyMinor_ ? ScaleType::MinorPent : ScaleType::MajorPent) : (ScaleType)(sc - 1);
+        std::snprintf(c, sizeof c, "%s %s", kNm[tonic], tr(scaleTypeName(st)));
         const char* items[3] = {a, b, c};
         const ImU32 cols[3] = {kRoot, kTone, kScale};
         const bool showChord = chordMask != 0;
@@ -521,6 +534,66 @@ void App::drawFretboardView(ImVec2 size) {
         dl->AddLine(ImVec2(nowX, sy0 - 2 * s), ImVec2(nowX, sy1 + 2 * s), P.accent, 3 * s);
     }
     dl->PopClipRect();
+}
+
+// The Tab view: the whole song as tab, four bars a row, coloured as on the neck; the bar being played lit and kept in
+// view; click a bar to play from there
+void App::drawTabView(ImVec2 size) {
+    auto tl = practice_.timeline();
+    PracticeAudio& pa = practice_.audio();
+    const bool roles = settings_.leadRoles;
+    if (tabColsOf_ != tl.get() || tabColsRoles_ != roles) {
+        tabColsOf_ = tl.get(), tabColsRoles_ = roles;
+        if (keyOf_ != tl.get()) {
+            const SongKey k = findKey(*tl);
+            keyTonic_ = k.tonic, keyMinor_ = k.minor, keyOf_ = tl.get();
+        }
+        tabCols_.clear();
+        tabColOfEvent_.assign(tl->events.size(), 0);
+        tabBarNames_.assign(tl->barTimes.size(), std::string());
+        const int nb = (int)tl->barTimes.size();
+        std::string lastChord;
+        for (int i = 0; i < (int)tl->events.size(); ++i) {
+            const TimelineEvent& e = tl->events[i];
+            tabColOfEvent_[i] = (int)tabCols_.size();
+            if (nb == 0) continue;
+            const int bar = std::clamp(e.bar, 0, nb - 1);
+            const double b0 = tl->barTimes[bar], b1 = bar + 1 < nb ? tl->barTimes[bar + 1] : std::max(tl->length, b0 + 0.1);
+            if (!e.chordName.empty() && e.chordName != lastChord) {
+                if (tabBarNames_[bar].empty()) tabBarNames_[bar] = e.chordName;
+                lastChord = e.chordName;
+            }
+            const unsigned chord = roles ? chordAt(*tl, i) : 0;
+            ui::TabColumn c;
+            c.bar = bar;
+            c.at = (float)std::clamp((e.time - b0) / (b1 - b0), 0.0, 0.999);
+            forNotes(*tl, e, [&](const TimelineNote& n) {
+                if (n.flags & NF_TieFromPrev) return;
+                const int pc = n.midi % 12;
+                const ImU32 col = !roles ? stringColor(n.string) : pc == keyTonic_ ? kRoot : (chord >> pc & 1u) ? kTone : kScale;
+                c.notes.push_back({n.string, n.fret, col, (n.flags & NF_Dead) != 0});
+            });
+            if (!c.notes.empty()) tabCols_.push_back(std::move(c));
+        }
+    }
+    const int ev = nextEventIndex();
+    const bool holding = pa.holding();
+    const double pos = pa.position();
+    const int nb = (int)tl->barTimes.size();
+    ui::TabStripView v;
+    v.totalBars = std::max(1, nb);
+    v.cur = ev >= 0 && ev < (int)tabColOfEvent_.size() ? tabColOfEvent_[ev] : (ev < 0 ? (int)tabCols_.size() : -1);
+    v.curBar = nb ? std::clamp(ev >= 0 && holding ? tl->events[ev].bar : tl->barAt(pos), 0, nb - 1) : 0;
+    v.numbers = helpLevel_ != 2;
+    if (!holding && pa.state() == TransportState::Playing && nb) {
+        const int b = tl->barAt(pos);
+        const double b1 = b + 1 < nb ? tl->barTimes[b + 1] : std::max(tl->length, tl->barTimes[b] + 0.1);
+        v.playhead = b + (float)std::clamp((pos - tl->barTimes[b]) / (b1 - tl->barTimes[b]), 0.0, 0.999);
+    }
+    const float footH = 30 * S();  // the Full screen button sits under the page
+    const int bar = drawTabPage("##tabview", ImVec2(size.x, size.y - footH), tabCols_, v, tabPagePractice_, &tabBarNames_);
+    ImGui::Dummy(ImVec2(size.x, footH));
+    if (bar >= 0 && bar < nb) practice_.seek(tl->barTimes[bar]);
 }
 
 }  // namespace gs

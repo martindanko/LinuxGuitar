@@ -54,6 +54,14 @@ struct Settings {
     int leadHelp = 0;                   // Fretboard view help: 0 full, 1 roots only, 2 none (play from memory), 3 auto (fades as you play cleanly)
     bool leadRoles = false, leadPath = false, leadTrail = false;  // Fretboard view: colour notes by role (root, chord, scale); join the next notes as a path; pitch-trail feedback
     bool leadFingers = false;           // Fretboard view: finger numbers in the dots
+    int leadScale = 0;                  // Roles: 0 the key's pentatonic, else ScaleType + 1
+    // Drills (Practice page, "Drills..."): key, scale, box, pattern, tempo; call and response rounds
+    int scMode = 0;                     // Scales tab: 0 explore, 1 run, 2 call and response
+    bool scNames = true;                // Scales tab: note names beside the dots
+    bool scWait = true;                 // Scales tab: Run and your answers wait until you play the right note
+    bool tabView = false;  // Fretboard view and Scales Run: a page of tab instead of the neck (T)
+    int scSys = 1, scFrom = 5, scWidth = 4;  // Scales tab shape: 0 full, 1 CAGED, 2 3-NPS, 3 range
+    int drillTonic = 9, drillScale = 0, drillBox = 0, drillPattern = 0, drillBpm = 70, crRounds = 8, crBpm = 70;
     bool laneBoard = false;             // Practice highway: the fretboard view (overrides lane3d)
     // Phrase trainer
     int phraseStart = 50, phraseTarget = 100, phraseStep = 10, phraseGoal = 90, phraseClean = 1;

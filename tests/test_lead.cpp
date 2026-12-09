@@ -128,6 +128,84 @@ int main() {
         CHECK(fing({-1, 0, 2, 2, 1, 0}) == "002310", "Am: %s", fing({-1, 0, 2, 2, 1, 0}).c_str());
         CHECK(fing({1, 3, 3, 2, 1, 1}) == "134211", "F barre: %s", fing({1, 3, 3, 2, 1, 1}).c_str());
     }
+    {  // scale boxes: every note in the scale, rising in pitch, on the neck
+        const int open[6] = {64, 59, 55, 50, 45, 40};
+        auto pitch = [&](const std::pair<int, int>& p) { return open[p.first] + p.second; };
+        const auto a1 = scaleBox(9, ScaleType::MinorPent, 0);
+        std::string got;
+        for (auto& p : a1) got += std::string(1, "eBGDAE"[p.first]) + std::to_string(p.second) + " ";
+        CHECK(got == "E5 E8 A5 A7 D5 D7 G5 G7 B5 B8 e5 e8 ", "A minor pentatonic box 1: %s", got.c_str());
+        for (int t = 0; t < kScaleTypes; ++t)
+            for (int tonic = 0; tonic < 12; ++tonic)
+                for (int bx = 0; bx < scaleBoxCount((ScaleType)t); ++bx) {
+                    const auto b = scaleBox(tonic, (ScaleType)t, bx);
+                    const unsigned m = scaleMask(tonic, (ScaleType)t);
+                    bool ok = !b.empty();
+                    for (size_t i = 0; i < b.size(); ++i) {
+                        ok = ok && b[i].second >= 0 && b[i].second <= 22 && (m >> (pitch(b[i]) % 12) & 1u);
+                        if (i) ok = ok && pitch(b[i]) > pitch(b[i - 1]);
+                    }
+                    CHECK(ok, "%s %s box %d is off the scale, off the neck or not rising", pitchClassLabel(tonic), scaleTypeName((ScaleType)t), bx + 1);
+                }
+        int hi = 0;
+        for (auto& p : scaleBox(9, ScaleType::MinorPent, 4)) hi = std::max(hi, p.second);
+        CHECK(hi <= 8, "A minor pentatonic box 5 should sit low on the neck (highest fret %d)", hi);
+        bool blue = false;
+        for (auto& p : scaleBox(9, ScaleType::Blues, 0)) blue = blue || pitch(p) % 12 == 3;
+        CHECK(blue, "the A blues box has no Eb");
+        // CAGED shapes of major and minor: every scale note between the box's ends, rising, in a hand's reach
+        for (int t : {(int)ScaleType::Major, (int)ScaleType::Minor})
+            for (int tonic = 0; tonic < 12; ++tonic)
+                for (int k = 0; k < 5; ++k) {
+                    const auto b = scaleShape(tonic, (ScaleType)t, ScaleShape{ShapeSys::Caged, k});
+                    const unsigned m = scaleMask(tonic, (ScaleType)t);
+                    int lo = 99, hi = -1, steps = 0;
+                    bool ok = b.size() >= 15;
+                    for (size_t i = 0; i < b.size(); ++i) {
+                        lo = std::min(lo, b[i].second), hi = std::max(hi, b[i].second);
+                        ok = ok && b[i].second >= 0 && (m >> (pitch(b[i]) % 12) & 1u);
+                        if (i) ok = ok && pitch(b[i]) > pitch(b[i - 1]), steps += pitch(b[i]) - pitch(b[i - 1]) > 2;
+                    }
+                    CHECK(ok && steps == 0 && hi - lo <= 5, "%s %s CAGED shape %d: %zu notes, frets %d-%d, %d gaps", pitchClassLabel(tonic),
+                          scaleTypeName((ScaleType)t), k + 1, b.size(), lo, hi, steps);
+                }
+        CHECK(shapeCount(ScaleType::MinorPent, ShapeSys::Nps) == 0 && shapeCount(ScaleType::Major, ShapeSys::Nps) == 7, "3-NPS counts");
+        const auto r = scaleShape(9, ScaleType::MinorPent, ScaleShape{ShapeSys::Range, 0, 5, 4});
+        got.clear();
+        for (auto& p : r) got += std::string(1, "eBGDAE"[p.first]) + std::to_string(p.second) + " ";
+        CHECK(got == "E5 E8 A5 A7 D5 D7 G5 G7 B5 B8 e5 e8 ", "A minor pentatonic frets 5-8: %s", got.c_str());
+    }
+    {  // drills parse; call and response: calls are played, not judged, and each answer repeats its call
+        Song d;
+        std::string err;
+        CHECK(parseGtab(scaleDrillGtab(9, ScaleType::MinorPent, ScaleShape{}, 0, 70), d, err), "scale drill: %s", err.c_str());
+        CHECK(d.events.size() == 23, "up and down box 1: %zu notes, expected 23", d.events.size());
+        CHECK(parseGtab(scaleDrillGtab(4, ScaleType::Major, ScaleShape{ShapeSys::Nps, 2}, 1, 90), d, err), "scale drill in threes: %s", err.c_str());
+        auto cr = std::make_shared<Song>();
+        CHECK(parseGtab(callResponseGtab(9, ScaleType::MinorPent, ScaleShape{}, 8, 70, 7), *cr, err), "call and response: %s", err.c_str());
+        auto tl = SongTimeline::build(cr);
+        int calls = 0;
+        std::vector<int> call, answer;
+        for (const TimelineEvent& e : tl->events) {
+            const int m = tl->notes[e.firstNote].midi;
+            if (e.listen) {
+                if (!answer.empty() || call.empty()) {
+                    CHECK(call == answer, "an answer doesn't repeat its call");
+                    call.clear(), answer.clear();
+                }
+                ++calls, call.push_back(m);
+                CHECK(!e.judged, "a call is judged");
+            } else {
+                answer.push_back(m);
+                CHECK(e.judged, "an answer isn't judged");
+            }
+        }
+        CHECK(call == answer, "the last answer doesn't repeat its call");
+        CHECK(tl->hasListen && calls == tl->judgedCount && calls >= 8 * 3, "calls %d, judged %d", calls, tl->judgedCount);
+        auto again = std::make_shared<Song>();
+        parseGtab(callResponseGtab(9, ScaleType::MinorPent, ScaleShape{}, 8, 70, 8), *again, err);
+        CHECK(writeGtab(*again) != writeGtab(*cr), "another seed should give other licks");
+    }
     if (g_fail) {
         std::printf("%d check(s) FAILED\n", g_fail);
         return 1;

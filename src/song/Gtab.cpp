@@ -339,7 +339,7 @@ bool parseGtab(const std::string& text, Song& out, std::string& err) {
             while (end < s.size() && s[end] != '/') {
                 char c = s[end];
                 bool modChar = (c == '~' || c == 'h' || c == 'p' || c == 's' || c == 'x' || c == 'm' || c == 'v' || c == '^' ||
-                                c == 'b' || c == 'w');
+                                c == 'b' || c == 'w' || c == 'c');
                 if (modChar && end > 0 && (std::isdigit((unsigned char)s[end - 1]))) break;
                 ++end;
             }
@@ -387,6 +387,7 @@ bool parseGtab(const std::string& text, Song& out, std::string& err) {
                 case 'm': flags |= NF_PalmMute; break;
                 case 'b': flags |= NF_Bend; break;
                 case 'w': flags |= NF_Vibrato; break;
+                case 'c': flags |= NF_Listen; break;
                 case 'v': ev.strum = Strum::Down; break;
                 case '^': ev.strum = Strum::Up; break;
                 default: return lineErr(t, tr("unknown modifier '") + std::string(1, s[i]) + "'");
@@ -550,6 +551,7 @@ std::string writeGtab(const Song& song) {
         if (fl & NF_PalmMute) sg.mods += 'm';
         if (fl & NF_Bend) sg.mods += 'b';
         if (fl & NF_Vibrato) sg.mods += 'w';
+        if (fl & NF_Listen) sg.mods += 'c';
         if (e.strum == Strum::Down) sg.mods += 'v';
         if (e.strum == Strum::Up) sg.mods += '^';
         segs.push_back(sg);

@@ -149,6 +149,13 @@ void App::drawPhraseTrainerMenu() {
         if (on) ImGui::PopStyleColor(3);
         return r;
     };
+    // The rest of the row wraps onto a new line when the window is too narrow for it
+    auto fit = [&](float w, float gap) {
+        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+        if (ImGui::GetItemRectMax().x + gap + w <= right) ImGui::SameLine(0, gap);
+    };
+    auto chipW = [&](const char* label) { return TextWidth(label) + 30 * s; };
+    auto btnW = [&](const char* label) { return TextWidth(label) + 2 * ImGui::GetStyle().FramePadding.x; };
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, ImGui::GetStyle().ItemSpacing.y));
     if (segButton(tr("Flat"), !settings_.lane3d && !settings_.laneBoard)) settings_.lane3d = settings_.laneBoard = false;
     ImGui::SameLine();
@@ -161,28 +168,47 @@ void App::drawPhraseTrainerMenu() {
     ImGui::PopStyleVar();
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", tr("Note view: flat lane, 3D with notes coming toward you, or a fretboard showing where to play next"));
+    if (settings_.laneBoard) {  // the neck to play from, or the whole song as tab to study
+        fit(btnW(tr("Neck")) + btnW(tr("Tab")), 10 * s);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, ImGui::GetStyle().ItemSpacing.y));
+        if (segButton(tr("Neck"), !settings_.tabView)) settings_.tabView = false;
+        ImGui::SameLine();
+        if (segButton(tr("Tab"), settings_.tabView)) settings_.tabView = true;
+        ImGui::PopStyleVar();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Neck: the animated fretboard to play along with. Tab: the whole song as tab to study; click a bar to play from it (T)"));
+    }
     if (settings_.laneBoard) {
-        ImGui::SameLine(0, 10 * s);
+        fit(chipW(tr("Roles")), 10 * s);
         ToggleChip(tr("Roles"), &settings_.leadRoles, P.accent,
                    tr("Colour notes by their role: the key's root orange, the current chord's notes teal, the rest of the scale ivory. The scale is shown around where you're playing"));
-        ImGui::SameLine(0, 6 * s);
+        fit(chipW(tr("Path")), 6 * s);
         ToggleChip(tr("Path"), &settings_.leadPath, P.accent,
                    tr("Join the next notes with a numbered line, and mark bends, hammer-ons, pull-offs and slides"));
-        ImGui::SameLine(0, 6 * s);
+        fit(chipW(tr("Pitch trail")), 6 * s);
         ToggleChip(tr("Pitch trail"), &settings_.leadTrail, P.accent,
                    tr("In the pitch panel below: show where a bend should reach, and say how each bend and vibrato went"));
-        ImGui::SameLine(0, 6 * s);
+        fit(chipW(tr("Fingers")), 6 * s);
         ToggleChip(tr("Fingers"), &settings_.leadFingers, P.accent,
                    tr("Finger numbers in the dots (1 index .. 4 little finger), and where the hand moves to a new position"));
-        ImGui::SameLine(0, 6 * s);
         const char* helps[4] = {tr("Help: full"), tr("Help: roots only"), tr("Help: none"), tr("Help: auto")};
+        fit(TextWidth(helps[1]) + 40 * s, 6 * s);
         ImGui::SetNextItemWidth(TextWidth(helps[1]) + 40 * s);
         settings_.leadHelp = std::clamp(settings_.leadHelp, 0, 3);
         ImGui::Combo("##leadhelp", &settings_.leadHelp, helps, 4);
+        if (settings_.leadRoles) {  // which scale Roles shows
+            const char* scales[kScaleTypes + 1] = {tr("Scale: from the key"), tr("minor pentatonic"), tr("major pentatonic"),
+                                                   tr("blues scale"), tr("major scale"), tr("natural minor scale")};
+            fit(TextWidth(scales[0]) + 40 * s, 6 * s);
+            ImGui::SetNextItemWidth(TextWidth(scales[0]) + 40 * s);
+            settings_.leadScale = std::clamp(settings_.leadScale, 0, kScaleTypes);
+            ImGui::Combo("##leadscale", &settings_.leadScale, scales, kScaleTypes + 1);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", tr("The scale Roles shows, on the song's key. From the key: minor or major pentatonic, whichever the key is. Over a blues, try the minor pentatonic or the blues scale"));
+        }
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", tr("How much the fretboard shows. Full: every note. Roots only: the scale shows just its roots. None: play from memory; a hint comes back after a miss or a pause. Auto: fades as you play cleanly, comes back after mistakes"));
     }
-    ImGui::SameLine(0, 10 * s);
+    fit(btnW(tr("Phrase trainer")), 10 * s);
     refreshPhrases();
     ImGui::BeginDisabled(phrases_.empty());
     if (segButton(tr("Phrase trainer"), trainerOn_)) {

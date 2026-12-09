@@ -124,6 +124,18 @@ Run `guitarstudio --help` for the full list.
   on **Fingers** to see finger numbers (1 index to 4 little finger) in the dots, and the hand position shifts. **Help**
   can be set to full, roots only, or none at all (play from memory — a dashed ring comes back after a miss or a pause);
   **Auto** fades the help as you play cleanly and brings it back after mistakes.
+- **Scale** (next to Help, with Roles on) picks the scale Roles shows on the song's key: the key's own pentatonic,
+  minor or major pentatonic, the blues scale, or the full major or natural minor scale.
+- **Scales** (F9) is for learning scale positions. Pick a key, a scale (minor or major pentatonic, blues, major,
+  natural minor) and a box on the small neck map, then practise it on a big fretboard with root, chord tones and
+  finger numbers marked:
+  - **Explore**: no clock. Every note of the box you play gets a green ring. Find them all and the dots fade, first to
+    the roots only, then to nothing, so you find them again from memory. Wrong notes are never marked.
+  - **Run**: the box up and down (or in threes) against the metronome, round and round. A clean run (90%) speeds it
+    up 4 BPM, a sloppy one (under 70%) slows it down. Your best tempo per box is kept.
+  - **Call and response**: the app plays a short lick from the box, you play it back in the next bar; licks grow
+    from three notes to six. Only your answers are scored.
+  The cards along the bottom show each box's best tempo and when you last practised it.
 - **Pitch trail** (with the Fretboard view) turns the pitch panel into a lead-guitar trail: bars climb to where bends
   should reach, vibrato is drawn as a wave, and after each note you see how close the bend came and whether the vibrato
   was even.
@@ -166,6 +178,7 @@ key: C                                   # optional: the key (e.g. Am, G, Eb); o
 [G]/2 [C]/2 | [D]v [G]^ r/2 |           # named chords, v ^ strum direction, r rest
 E4/8 F#4 G4 A4                          # note names work too; the fretboard position is chosen automatically
 3.7/4b 3.7/4w                           # b = bend (whole step), w = vibrato
+3.7/8c                                  # c = call: the app plays it for you to listen to, not scored
 ```
 
 ## 5. Effects
@@ -238,7 +251,7 @@ it is cleaned up on the next start).
 | ← → | Previous / next note or chord (Shift: previous / next bar) |
 | ↑ ↓ | Speed ±5% |
 | L / W / M / R | Loop / wait mode / metronome / reference |
-| F1–F8 | Effects / Practice / Tuner / Looper / Settings / Strum / Fretboard / Chords |
+| F1–F9 | Effects / Practice / Tuner / Looper / Settings / Strum / Fretboard / Chords / Scales |
 | Ctrl+O / Ctrl+V | Import song / paste tab |
 | Ctrl + / Ctrl − / Ctrl 0 / Ctrl+wheel | Zoom the UI in / out / back to the default 150% (also − / + buttons in the bottom-left corner; Settings → Interface has 100–200% presets) |
 

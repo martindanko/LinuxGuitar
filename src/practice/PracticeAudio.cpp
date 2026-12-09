@@ -170,6 +170,8 @@ void PracticeAudio::handleCommands(uint64_t frameClock) {
 
 void PracticeAudio::triggerEvent(int ev, double sp) {
     const TimelineEvent& e = tl_->events[ev];
+    if (tl_->hasListen && !e.listen) return;  // call and response: your answer is yours to play
+    PluckSynth& synth = e.listen ? previewSynth_ : synth_;  // a call sounds even with the reference off
     // Strums: down = low to high strings, up = the reverse; chords default to down
     int order[8];
     int cnt = 0;
@@ -191,7 +193,7 @@ void PracticeAudio::triggerEvent(int ev, double sp) {
         double dur = n.dur;
         if (n.flags & NF_PalmMute) dur = std::min(dur, 0.12);
         if (!(n.flags & NF_LetRing)) dur *= 1.05;
-        synth_.noteOn(n.string, n.midi, vel, k * spacing, (int)(dur / sp * fs_) + k * spacing);
+        synth.noteOn(n.string, n.midi, vel, k * spacing, (int)(dur / sp * fs_) + k * spacing);
         ++k;
     }
 }

@@ -93,7 +93,7 @@ void applyTheme(float scale) {
     st.ItemSpacing = ImVec2(8, 7);
     st.ItemInnerSpacing = ImVec2(6, 5);
     st.ScrollbarSize = 14.f;
-    st.GrabMinSize = 12.f;
+    st.GrabMinSize = 7.f;  // slim, so it hides less of the value written across the slider
     st.ScaleAllSizes(scale);
     st.FontSizeBase = 18.f * scale;
     st.FontScaleMain = 1.f;
