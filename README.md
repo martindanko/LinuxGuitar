@@ -232,7 +232,8 @@ monitoring off) and run `build/latency_test --device hw:U22,0` (`--help` lists t
 the engine does and reports the median of 10 clicks.
 
 For even lower and steadier latency, run `scripts/setup_realtime.sh` (sets up real-time priority and lets the app keep the CPU
-out of deep sleep; needs sudo and a new login). After that you can lower the safety margin to 0.5 ms; adding
+out of deep sleep; needs sudo and a new login). On Arch it installs the `realtime-privileges` package and adds you to the
+`realtime` group; elsewhere it uses the `audio` group. After that you can lower the safety margin to 0.5 ms; adding
 `preempt=full threadirqs` to the kernel boot parameters helps further.
 
 ## 7. System audio passthrough
