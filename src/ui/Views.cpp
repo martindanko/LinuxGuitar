@@ -213,8 +213,19 @@ void App::drawSettings() {
     const float s = S();
     const EngineStatus st = engine_.status();
     CardMixer& mx = engine_.mixer();
+    // Cards on a calm column: padding round the page, and not wider than is comfortable to read
+    ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + 14 * s, ImGui::GetCursorPosY() + 10 * s));
+    const float colW = std::min(ImGui::GetContentRegionAvail().x - 14 * s, 1100 * s);
+    ImGui::BeginGroup();
+    ImGui::PushItemWidth(colW);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 9 * s));
+    ImGui::BeginChild("##settingscol", ImVec2(colW + 8 * s, 0), ImGuiChildFlags_AutoResizeY, ImGuiWindowFlags_NoBackground);
 
-    if (ImGui::CollapsingHeader(tr("Audio device & latency"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    {
+        BeginCard();
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        ImGui::Indent(18 * s);
+        CardHeading(tr("Audio device & latency"), IconSpeaker);
         static std::vector<AlsaDeviceInfo> devs;
         static double devTime = -10;
         if (ImGui::GetTime() - devTime > 5) {
@@ -253,14 +264,14 @@ void App::drawSettings() {
         ImGui::SliderFloat(tr("Safety margin"), &settings_.safetyMs, 0.1f, 4.f, "%.2f ms");
         HelpTip(tr("At startup the app measures the smallest buffer the sound card really needs and adds this margin. "
                    "It also adds a little automatically after a dropout (xrun). Increase it if you hear many dropouts."));
-        ImGui::Checkbox(tr("Ask PulseAudio to release the sound card (recommended)"), &settings_.reserveDevice);
+        ToggleChip(tr("Ask PulseAudio to release the sound card (recommended)"), &settings_.reserveDevice);
         HelpTip(tr("Uses the standard device reservation protocol (same as JACK) so PulseAudio temporarily releases the card; "
                    "it gets the card back automatically when this app exits."));
         if (ImGui::Button(tr("Apply and restart audio"), ImVec2(240 * s, 0))) restartAudio();
         ImGui::SameLine();
         if (ImGui::Button(tr("Reset dropout counter"))) engine_.resetXruns();
         ImGui::Spacing();
-        if (ImGui::BeginTable("status", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+        if (ImGui::BeginTable("status", 2, ImGuiTableFlags_SizingFixedFit)) {
             auto row = [&](const char* k, const std::string& v, ImU32 col = 0) {
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
@@ -300,9 +311,16 @@ void App::drawSettings() {
         if (st.rtPriority == 0 && !st.simulated)
             ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(P.yellow), "%s",
                                tr("No real-time priority: run scripts/setup_realtime.sh (needs sudo, then log in again)."));
+        ImGui::Unindent(18 * s);
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        EndCard();
     }
 
-    if (ImGui::CollapsingHeader(tr("Input (connecting the guitar)"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    {
+        BeginCard();
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        ImGui::Indent(18 * s);
+        CardHeading(tr("Input (connecting the guitar)"), IconTuner);
         ImGui::PushTextWrapPos(0.f);
         ImGui::TextDisabled("%s", tr("Use a 6.35 mm to 3.5 mm adapter and plug the guitar cable into the blue \"line in\" jack on the back of "
                                      "the PC (best) or the pink mic jack. It is detected automatically once plugged in."));
@@ -341,7 +359,7 @@ void App::drawSettings() {
                     }
                 ImGui::EndCombo();
             }
-            ImGui::Checkbox(tr("Let this app manage the hardware gain"), &settings_.applyHwGain);
+            ToggleChip(tr("Let this app manage the hardware gain"), &settings_.applyHwGain);
             HelpTip(tr("When on, this app sets the sound card's hardware gain (PulseAudio may change it; we change it back automatically)."));
             ImGui::BeginDisabled(!settings_.applyHwGain);
             const int bmax = mx.boostMax(activeSource_);
@@ -397,9 +415,16 @@ void App::drawSettings() {
             ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(P.yellow), "%s",
                                tr("No guitar signal detected - try playing. If the meter doesn't move: check the guitar's volume knob "
                                   "and that the cable is in an input jack (blue line in / pink mic)."));
+        ImGui::Unindent(18 * s);
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        EndCard();
     }
 
-    if (ImGui::CollapsingHeader(tr("Output & system audio"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    {
+        BeginCard();
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        ImGui::Indent(18 * s);
+        CardHeading(tr("Output & system audio"), IconSpeaker);
         // Output device: the sound card itself, or anything the system's sound server plays on (Bluetooth, HDMI, USB)
         if (ImGui::GetTime() - sinksTime_ > 3) {
             sinks_ = PulseOutput::listSinks();
@@ -475,7 +500,7 @@ void App::drawSettings() {
         }
         bool sa = settings_.systemAudio;
         ImGui::BeginDisabled(st.pulseOutput);  // other programs play on that device directly
-        if (ImGui::Checkbox(tr("System audio passthrough (play videos/music while practicing)"), &sa)) {
+        if (ToggleChip(tr("System audio passthrough (play videos/music while practicing)"), &sa)) {
             settings_.systemAudio = sa;
             if (sa && !st.simulated) {
                 engine_.pulse().start(st.rate, sysAudioMsg_);
@@ -492,27 +517,41 @@ void App::drawSettings() {
         ImGui::EndDisabled();
         if (st.pulseOutput) ImGui::TextDisabled("%s", tr("Not needed now: other programs play on the same output device directly."));
         else if (!sysAudioMsg_.empty()) ImGui::TextDisabled("%s", sysAudioMsg_.c_str());
-        ImGui::Checkbox(tr("Safety limiter (protects your ears from feedback and loud pops)"), &limiterUi_);
+        ToggleChip(tr("Safety limiter (protects your ears from feedback and loud pops)"), &limiterUi_);
         engine_.limiterOn = limiterUi_;
+        ImGui::Unindent(18 * s);
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        EndCard();
     }
 
-    if (ImGui::CollapsingHeader(tr("Practice"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    {
+        BeginCard();
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        ImGui::Indent(18 * s);
+        CardHeading(tr("Practice"), IconPractice);
         drawMetronomeOptions(300 * s);
         ImGui::SetNextItemWidth(300 * s);
         ImGui::SliderFloat(tr("Latency calibration"), &settings_.latencyOffsetMs, -100.f, 300.f, "%+.0f ms");
         HelpTip(tr("If you are always judged \"late\" although you feel on time, increase this (or decrease it in the opposite case). Usually keep 0."));
         ImGui::SetNextItemWidth(300 * s);
         ImGui::SliderFloat(tr("Judging tolerance"), &settings_.tolerance, Settings::kToleranceMin, Settings::kToleranceMax, "%.2f");
-        ImGui::Checkbox(tr("Start automatically after importing a song"), &settings_.autoStart);
+        ToggleChip(tr("Start automatically after importing a song"), &settings_.autoStart);
         ImGui::SetNextItemWidth(300 * s);
         ImGui::SliderInt(tr("Beats per bar (standalone metronome)"), &settings_.beatsPerBar, 1, 12);
         if (opt_.simulate || st.simulated) {
             bool demo = practice_.audio().demoPlayer.load();
-            if (ImGui::Checkbox(tr("Demo: simulated player (no-device mode)"), &demo)) practice_.audio().demoPlayer = demo;
+            if (ToggleChip(tr("Demo: simulated player (no-device mode)"), &demo)) practice_.audio().demoPlayer = demo;
         }
+        ImGui::Unindent(18 * s);
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        EndCard();
     }
 
-    if (ImGui::CollapsingHeader(tr("Interface"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    {
+        BeginCard();
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        ImGui::Indent(18 * s);
+        CardHeading(tr("Interface"), IconGlobe);
         const char* langs[] = {"English", "\xe4\xb8\xad\xe6\x96\x87 (Chinese)"};
         int lang = settings_.language;
         ImGui::SetNextItemWidth(300 * s);
@@ -534,9 +573,16 @@ void App::drawSettings() {
         char autoLab[64];
         std::snprintf(autoLab, sizeof autoLab, tr("Match the screen (%.0f%%)"), opt_.dpiScale * 100.f);
         if (ImGui::Button(autoLab)) setUiScale(opt_.dpiScale);
+        ImGui::Unindent(18 * s);
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        EndCard();
     }
 
-    if (ImGui::CollapsingHeader(tr("Help & tips"))) {
+    {
+        BeginCard();
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        ImGui::Indent(18 * s);
+        CardHeading(tr("Help & tips"), IconNote);
         ImGui::PushTextWrapPos(0.f);
         ImGui::BulletText("%s", tr("Connection: guitar > 6.35 mm guitar cable > 6.35-to-3.5 mm adapter > blue line-in jack on the back "
                                    "(or pink mic). Speakers go into the green output."));
@@ -557,10 +603,15 @@ void App::drawSettings() {
         if (ImGui::Button(tr("Open song folder"))) runProgram({"xdg-open", userSongDir()}, nullptr, 3000);
         ImGui::SameLine();
         if (ImGui::Button(tr("Show the beginner guide again"))) welcomeShown_ = false;
+        ImGui::Unindent(18 * s);
+        ImGui::Dummy(ImVec2(0, 8 * s));
+        EndCard();
     }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    ImGui::PopItemWidth();
+    ImGui::EndGroup();
 }
-
-// ------------------------------------------------------------------ beginner guide
 
 void App::drawWelcome() {
     const float s = S();

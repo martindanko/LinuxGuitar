@@ -69,8 +69,8 @@ void App::drawFretboardView(ImVec2 size) {
     const ImVec2 p = ImGui::GetCursorScreenPos(), q(p.x + size.x, p.y + size.y);
     ImGui::Dummy(size);
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    DrawCard(dl, p, q, 14 * s, IM_COL32(24, 27, 33, 255));  // the view sits on a card
     dl->PushClipRect(p, q, true);
-    dl->AddRectFilled(p, q, IM_COL32(16, 18, 24, 255), 6 * s);
 
     auto tl = practice_.timeline();
     PracticeAudio& pa = practice_.audio();
@@ -497,7 +497,8 @@ void App::drawFretboardView(ImVec2 size) {
     if (tl) {
         const float sx0 = p.x + pad, sx1 = q.x - pad, sy0 = q.y - stripH - 10 * s, sy1 = q.y - 10 * s;
         const float nowX = sx0 + (sx1 - sx0) * 0.12f, secW = (sx1 - nowX) / 5.f;  // 5 seconds ahead
-        dl->AddRectFilled(ImVec2(sx0, sy0), ImVec2(sx1, sy1), IM_COL32(255, 255, 255, 10), 6 * s);
+        dl->AddRectFilled(ImVec2(sx0, sy0), ImVec2(sx1, sy1), IM_COL32(15, 17, 21, 255), 10 * s);  // sunken
+        dl->AddRectFilled(ImVec2(sx0, sy0), ImVec2(sx1, sy0 + 3 * s), IM_COL32(0, 0, 0, 70), 10 * s, ImDrawFlags_RoundCornersTop);
         auto xAt = [&](double t) { return nowX + (float)((t - pos) / speed) * secW; };
         for (size_t b = 0; b < tl->beatTimes.size(); ++b) {
             const float x = xAt(tl->beatTimes[b]);

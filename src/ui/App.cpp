@@ -855,9 +855,9 @@ void App::frame() {
     const float s = S();
     const float topH = 66.f * s;
     drawTopBar(topH);
-    const float navW = 124.f * s;
+    const float navW = 66.f * s;  // a slim icon bar; the names show on hover
     ImGui::SetCursorPos(ImVec2(0, topH));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::ColorConvertU32ToFloat4(IM_COL32(26, 29, 33, 255)));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::ColorConvertU32ToFloat4(IM_COL32(22, 24, 30, 255)));
     ImGui::BeginChild("##nav", ImVec2(navW, 0), 0, ImGuiWindowFlags_NoScrollbar);
     drawNav(navW);
     ImGui::EndChild();
@@ -919,19 +919,24 @@ void App::drawTopBar(float h) {
         else if (st.pulseOutput) std::snprintf(line1, sizeof line1, tr("Latency %.0f ms"), engine_.roundTripMs());
         else std::snprintf(line1, sizeof line1, tr("Latency %.1f ms"), engine_.roundTripMs());
         std::snprintf(line2, sizeof line2, tr("%u Hz · period %u · CPU %.0f%%"), st.rate, st.period, engine_.cpuLoad() * 100.f);
+        // Measure with the widest values (3-digit CPU, 2-digit latency), so the box keeps its size as the numbers change
+        char wide1[96], wide2[96];
+        std::snprintf(wide1, sizeof wide1, tr("Latency %.1f ms"), 88.8f);
+        std::snprintf(wide2, sizeof wide2, tr("%u Hz · period %u · CPU %.0f%%"), st.rate, st.period, 100.f);
         ImGui::PushFont(boldFont(), 0.f);
-        const float w1 = ImGui::CalcTextSize(line1).x;
+        const float w1 = std::max(ImGui::CalcTextSize(line1).x, ImGui::CalcTextSize(wide1).x);
         ImGui::PopFont();
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.78f);  // the small line, as drawn below
-        const float w2 = ImGui::CalcTextSize(line2).x;
+        const float w2 = std::max(ImGui::CalcTextSize(line2).x, ImGui::CalcTextSize(wide2).x);
         ImGui::PopFont();
         const float cw = std::max(150 * s, 26 * s + std::max(w1, w2) + 10 * s), ch = h - 20 * s;
         ImGui::InvisibleButton("##status", ImVec2(cw, ch));
         if (ImGui::IsItemClicked()) tab_ = Tab::Settings;
         const bool warn = ImGui::GetTime() < xrunWarnUntil_;
         ImU32 col = st.simulated ? P.red : (warn || engine_.roundTripMs() > 20.f ? P.yellow : P.green);
-        dl->AddRectFilled(cp, ImVec2(cp.x + cw, cp.y + ch), IM_COL32(30, 33, 38, 255), 6 * s);
-        dl->AddCircleFilled(ImVec2(cp.x + 14 * s, cp.y + ch * 0.5f), 5 * s, col);
+        DrawCard(dl, cp, ImVec2(cp.x + cw, cp.y + ch), 12 * s);  // a pill, like the cards below
+        dl->AddCircleFilled(ImVec2(cp.x + 14 * s, cp.y + ch * 0.5f), 7 * s, withAlpha(col, 0.18f), 16);  // a soft halo
+        dl->AddCircleFilled(ImVec2(cp.x + 14 * s, cp.y + ch * 0.5f), 4.5f * s, col, 16);
         ImGui::PushFont(boldFont(), 0.f);
         dl->AddText(ImVec2(cp.x + 26 * s, cp.y + 3 * s), P.text, line1);
         ImGui::PopFont();
@@ -1044,77 +1049,63 @@ void App::drawNav(float w) {
     struct Item {
         Tab tab;
         const char* name;
+        Icon icon;
     };
-    static const Item items[] = {{Tab::Rack, "Effects"}, {Tab::Practice, "Practice"}, {Tab::Tuner, "Tuner"},
-                                 {Tab::Looper, "Looper"}, {Tab::Settings, "Settings"}, {Tab::Strum, "Strum"},
-                                 {Tab::Fretboard, "Fretboard"}, {Tab::Chords, "Chords"}, {Tab::Scales, "Scales"}};
+    static const Item items[] = {{Tab::Rack, "Effects", IconSliders},     {Tab::Practice, "Practice", IconPractice},
+                                 {Tab::Tuner, "Tuner", IconTuner},        {Tab::Looper, "Looper", IconLooper},
+                                 {Tab::Settings, "Settings", IconGear},   {Tab::Strum, "Strum", IconStrum},
+                                 {Tab::Fretboard, "Fretboard", IconFretboard}, {Tab::Chords, "Chords", IconChords},
+                                 {Tab::Scales, "Scales", IconScales}};
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    const Looper::State ls = engine_.looper().state();
     ImGui::Dummy(ImVec2(0, 8 * s));
     for (const auto& it : items) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        const ImVec2 sz(w, 58 * s);
+        const ImVec2 sz(w, 54 * s);
         ImGui::PushID((int)it.tab);
         if (ImGui::InvisibleButton("##nav", sz)) tab_ = it.tab;
         const bool active = tab_ == it.tab, hov = ImGui::IsItemHovered();
-        if (active || hov) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + sz.y), active ? IM_COL32(44, 49, 56, 255) : IM_COL32(36, 40, 46, 255));
-        if (active) dl->AddRectFilled(p, ImVec2(p.x + 4 * s, p.y + sz.y), P.accent);
-        ImGui::PushFont(boldFont(), ImGui::GetStyle().FontSizeBase * 1.08f);
-        dl->AddText(ImVec2(p.x + 20 * s, p.y + 9 * s), active ? P.text : IM_COL32(190, 195, 202, 255), tr(it.name));
-        ImGui::PopFont();
-        // Subtitle: the shortcut key (plus the English name when the UI is in Chinese)
-        char sub[48];
-        if (language() == Lang::Zh) std::snprintf(sub, sizeof sub, "%s  F%d", it.name, (int)it.tab + 1);
-        else std::snprintf(sub, sizeof sub, "F%d", (int)it.tab + 1);
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.75f);
-        dl->AddText(ImVec2(p.x + 20 * s, p.y + 34 * s), P.textDim, sub);
-        ImGui::PopFont();
+        const float t = Ease(ImGui::GetItemID(), active ? 1.f : hov ? 0.5f : 0.f);
+        const ImVec2 a(p.x + 9 * s, p.y + 4 * s), b(p.x + w - 9 * s, p.y + sz.y - 4 * s);
+        if (t > 0.01f) dl->AddRectFilled(a, b, active ? withAlpha(P.accent, 0.13f * t) : IM_COL32(255, 255, 255, (int)(16 * t)), 12 * s);
+        if (active) dl->AddRectFilled(ImVec2(p.x, a.y + 10 * s), ImVec2(p.x + 3 * s, b.y - 10 * s), P.accent, 2 * s);
+        const ImU32 ic = active ? P.accent : lerpColor(IM_COL32(140, 145, 156, 255), P.text, t * 2.f);
+        DrawIcon(dl, it.icon, ImVec2(p.x + w * 0.5f, p.y + sz.y * 0.5f), 23 * s, ic);
+        if (it.tab == Tab::Looper && ls != Looper::Empty)  // the looper is busy: a dot on its icon
+            dl->AddCircleFilled(ImVec2(b.x - 6 * s, a.y + 7 * s), 4 * s, ls == Looper::Recording || ls == Looper::Overdubbing ? P.red : P.green, 12);
+        if (hov) {
+            // The name and the key; the English name too when the UI is in Chinese
+            if (language() == Lang::Zh) ImGui::SetTooltip("%s  (%s)  F%d", tr(it.name), it.name, (int)it.tab + 1);
+            else ImGui::SetTooltip("%s  F%d", tr(it.name), (int)it.tab + 1);
+        }
         ImGui::PopID();
     }
-    // Bottom: language, UI size, looper state, current preset
-    // Pinned to the bottom, unless the window is too short: then it follows the tabs (the panel scrolls with the wheel)
-    ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY() + 12 * s, ImGui::GetWindowHeight() - 205 * s));
-    ImGui::Indent(10 * s);
-    const float bw = 26 * s;
-    const float rowW = ImGui::GetContentRegionAvail().x - 8 * s;
-    ImGui::TextDisabled("%s", tr("Language"));
-    {
-        const float half = (rowW - 4 * s) * 0.5f;
-        const bool zh = language() == Lang::Zh;
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(!zh ? P.accent : IM_COL32(58, 64, 73, 255)));
-        if (ImGui::Button("EN", ImVec2(half, 0))) setLanguage(0);
-        ImGui::PopStyleColor();
-        ImGui::SameLine(0, 4 * s);
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(zh ? P.accent : IM_COL32(58, 64, 73, 255)));
-        if (ImGui::Button("\xe4\xb8\xad\xe6\x96\x87", ImVec2(half, 0))) setLanguage(1);  // "Chinese" in Chinese
-        ImGui::PopStyleColor();
-    }
-    ImGui::Dummy(ImVec2(0, 2 * s));
-    ImGui::TextDisabled("%s", tr("UI size"));
-    {
-        const float mid = std::max(40.f * s, rowW - 2 * bw - 8 * s);
-        if (ImGui::Button("-", ImVec2(bw, 0))) setUiScale(settings_.uiScale - 0.1f);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Zoom out (Ctrl -)"));
-        ImGui::SameLine(0, 4 * s);
-        char b[16];
-        std::snprintf(b, sizeof b, "%.0f%%", settings_.uiScale * 100.f);
-        if (ImGui::Button(b, ImVec2(mid, 0))) setUiScale(Settings::kDefaultUiScale);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Click to reset to the default 150% (Ctrl 0); hold Ctrl and scroll to zoom"));
-        ImGui::SameLine(0, 4 * s);
-        if (ImGui::Button("+", ImVec2(bw, 0))) setUiScale(settings_.uiScale + 0.1f);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Zoom in (Ctrl +)"));
-    }
-    ImGui::Dummy(ImVec2(0, 4 * s));
-    ImGui::PushTextWrapPos(w - 8 * s);
-    ImGui::TextDisabled("%s", tr("Preset:"));
-    ImGui::TextUnformatted(curPreset_.empty() ? tr("(custom)") : tr(curPreset_.c_str()));
-    Looper::State ls = engine_.looper().state();
-    if (ls != Looper::Empty) {
-        static const char* names[] = {"", "Looper: recording", "Looper: playing", "Looper: overdubbing", "Looper: stopped"};
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(ls == Looper::Recording || ls == Looper::Overdubbing ? P.red : P.green),
-                           "%s", tr(names[ls]));
-    }
-    ImGui::PopTextWrapPos();
-    ImGui::Unindent(10 * s);
+    // Bottom: the language, and the preset in use (the UI size is under Settings, and Ctrl + / Ctrl -)
+    const float bh = 40 * s;
+    ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY() + 12 * s, ImGui::GetWindowHeight() - 2 * bh - 20 * s));
+    auto railButton = [&](const char* id, const char* label, Icon icon, const char* tip) {
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton(id, ImVec2(w, bh));
+        const bool hov = ImGui::IsItemHovered();
+        if (hov) dl->AddRectFilled(ImVec2(p.x + 9 * s, p.y + 2 * s), ImVec2(p.x + w - 9 * s, p.y + bh - 2 * s), IM_COL32(255, 255, 255, 14), 10 * s);
+        const ImU32 c = hov ? P.text : IM_COL32(140, 145, 156, 255);
+        if (label) {
+            ImGui::PushFont(boldFont(), ImGui::GetStyle().FontSizeBase * 0.8f);
+            const ImVec2 ts = ImGui::CalcTextSize(label);
+            dl->AddText(ImVec2(p.x + (w - ts.x) * 0.5f, p.y + (bh - ts.y) * 0.5f), c, label);
+            ImGui::PopFont();
+        } else {
+            DrawIcon(dl, icon, ImVec2(p.x + w * 0.5f, p.y + bh * 0.5f), 20 * s, c);
+        }
+        if (hov && tip) ImGui::SetTooltip("%s", tip);
+        return clicked;
+    };
+    const bool zh = language() == Lang::Zh;
+    if (railButton("##lang", zh ? "\xe4\xb8\xad\xe6\x96\x87" : "EN", IconGlobe, tr("Language: click to switch between English and Chinese")))
+        setLanguage(zh ? 0 : 1);
+    char presetTip[160];
+    std::snprintf(presetTip, sizeof presetTip, tr("Preset: %s (click to open the effects)"), curPreset_.empty() ? tr("(custom)") : tr(curPreset_.c_str()));
+    if (railButton("##preset", nullptr, IconFolder, presetTip)) tab_ = Tab::Rack;
 }
 
 void App::drawToasts() {

@@ -136,7 +136,9 @@ void App::stepTrainer() {
 // Flat | 3D switch and the phrase trainer button, at the end of the transport's status line
 void App::drawPhraseTrainerMenu() {
     const float s = S();
-    const float segW = TextWidth(tr("Flat")) + TextWidth(tr("3D")) + TextWidth(tr("Fretboard")) + 6 * ImGui::GetStyle().FramePadding.x;
+    const char* viewNames[3] = {tr("Flat"), tr("3D"), tr("Fretboard")};
+    const int viewIcons[3] = {IconLanes, IconLayers, IconFretboard};
+    const float segW = SegmentedWidth(viewNames, 3, viewIcons);
     const float trW = TextWidth(tr("Phrase trainer")) + 2 * ImGui::GetStyle().FramePadding.x;
     SameLineIfFits(segW + trW + 24 * s);
     auto segButton = [&](const char* label, bool on) {
@@ -154,28 +156,25 @@ void App::drawPhraseTrainerMenu() {
         const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
         if (ImGui::GetItemRectMax().x + gap + w <= right) ImGui::SameLine(0, gap);
     };
-    auto chipW = [&](const char* label) { return TextWidth(label) + 30 * s; };
+    auto chipW = [&](const char* label) { return ToggleChipWidth(label); };
     auto btnW = [&](const char* label) { return TextWidth(label) + 2 * ImGui::GetStyle().FramePadding.x; };
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, ImGui::GetStyle().ItemSpacing.y));
-    if (segButton(tr("Flat"), !settings_.lane3d && !settings_.laneBoard)) settings_.lane3d = settings_.laneBoard = false;
-    ImGui::SameLine();
-    if (segButton(tr("3D"), settings_.lane3d && !settings_.laneBoard)) {
-        settings_.lane3d = true;
-        settings_.laneBoard = false;
+    {  // the note view: a segmented switch whose highlight glides
+        const char* views[3] = {tr("Flat"), tr("3D"), tr("Fretboard")};
+        const int icons[3] = {IconLanes, IconLayers, IconFretboard};
+        int v = settings_.laneBoard ? 2 : settings_.lane3d ? 1 : 0;
+        if (Segmented("##noteview", views, 3, &v, icons,
+                      tr("Note view: flat lane, 3D with notes coming toward you, or a fretboard showing where to play next"))) {
+            settings_.laneBoard = v == 2;
+            settings_.lane3d = v == 1;
+        }
     }
-    ImGui::SameLine();
-    if (segButton(tr("Fretboard"), settings_.laneBoard)) settings_.laneBoard = true;
-    ImGui::PopStyleVar();
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", tr("Note view: flat lane, 3D with notes coming toward you, or a fretboard showing where to play next"));
     if (settings_.laneBoard) {  // the neck to play from, or the whole song as tab to study
-        fit(btnW(tr("Neck")) + btnW(tr("Tab")), 10 * s);
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, ImGui::GetStyle().ItemSpacing.y));
-        if (segButton(tr("Neck"), !settings_.tabView)) settings_.tabView = false;
-        ImGui::SameLine();
-        if (segButton(tr("Tab"), settings_.tabView)) settings_.tabView = true;
-        ImGui::PopStyleVar();
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Neck: the animated fretboard to play along with. Tab: the whole song as tab to study; click a bar to play from it (T)"));
+        const char* nt[2] = {tr("Neck"), tr("Tab")};
+        fit(SegmentedWidth(nt, 2), 10 * s);
+        int v = settings_.tabView ? 1 : 0;
+        if (Segmented("##necktab", nt, 2, &v, nullptr,
+                      tr("Neck: the animated fretboard to play along with. Tab: the whole song as tab to study; click a bar to play from it (T)")))
+            settings_.tabView = v == 1;
     }
     if (settings_.laneBoard) {
         fit(chipW(tr("Roles")), 10 * s);

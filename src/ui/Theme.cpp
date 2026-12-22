@@ -6,11 +6,11 @@
 namespace gs::ui {
 
 Palette P = {
-    IM_COL32(30, 33, 38, 255),     // bg
-    IM_COL32(40, 44, 51, 255),     // panel
-    IM_COL32(50, 55, 63, 255),     // panel2
+    IM_COL32(20, 22, 27, 255),     // bg
+    IM_COL32(31, 34, 41, 255),     // panel (cards)
+    IM_COL32(40, 44, 52, 255),     // panel2
     IM_COL32(24, 26, 30, 255),     // frame
-    IM_COL32(62, 68, 78, 255),     // border
+    IM_COL32(46, 50, 59, 255),     // border
     IM_COL32(243, 156, 51, 255),   // accent (orange)
     IM_COL32(255, 196, 92, 255),   // accent2
     IM_COL32(120, 214, 98, 255),   // green
@@ -79,14 +79,14 @@ void applyTheme(float scale) {
     st = ImGuiStyle();
     ImGui::StyleColorsDark(&st);
     st.WindowRounding = 6.f;
-    st.ChildRounding = 6.f;
-    st.FrameRounding = 4.f;
-    st.PopupRounding = 6.f;
-    st.GrabRounding = 4.f;
+    st.ChildRounding = 12.f;
+    st.FrameRounding = 7.f;
+    st.PopupRounding = 10.f;
+    st.GrabRounding = 5.f;
     st.TabRounding = 4.f;
     st.ScrollbarRounding = 6.f;
     st.WindowBorderSize = 0.f;
-    st.ChildBorderSize = 1.f;
+    st.ChildBorderSize = 0.f;  // panels read as cards on the darker background, no outlines
     st.FrameBorderSize = 0.f;
     st.WindowPadding = ImVec2(10, 10);
     st.FramePadding = ImVec2(8, 5);
@@ -119,8 +119,8 @@ void applyTheme(float scale) {
     col[ImGuiCol_CheckMark] = C(P.accent);
     col[ImGuiCol_SliderGrab] = C(P.accent);
     col[ImGuiCol_SliderGrabActive] = C(P.accent2);
-    col[ImGuiCol_Button] = C(IM_COL32(58, 64, 73, 255));
-    col[ImGuiCol_ButtonHovered] = C(IM_COL32(74, 81, 92, 255));
+    col[ImGuiCol_Button] = C(IM_COL32(44, 48, 57, 255));
+    col[ImGuiCol_ButtonHovered] = C(IM_COL32(56, 61, 71, 255));
     col[ImGuiCol_ButtonActive] = C(IM_COL32(200, 128, 40, 255));
     col[ImGuiCol_Header] = C(IM_COL32(64, 70, 80, 255));
     col[ImGuiCol_HeaderHovered] = C(IM_COL32(78, 85, 96, 255));

@@ -1,5 +1,6 @@
 // Practice page: song library, transport, song overview, tab highway, pitch comparison, next-note hint, stats and summary.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <ctime>
@@ -157,12 +158,28 @@ void App::drawSongHeader() {
     ImGui::PushFont(boldFont(), ImGui::GetStyle().FontSizeBase * 1.4f);
     ImGui::TextUnformatted(song_->title.empty() ? baseName(songPath_).c_str() : loc(song_->title).c_str());
     ImGui::PopFont();
-    ImGui::SameLine();
-    const TimeSig& ts = song_->timeSigAt(0);
-    char capo[48] = "";
-    if (song_->capo > 0) std::snprintf(capo, sizeof capo, tr("Capo %d"), song_->capo);
-    ImGui::TextDisabled("  %s   %d BPM \xc3\x97 %.0f%%   %d/%d   %s", loc(song_->artist).c_str(),
-                        song_->tempo.empty() ? 0 : (int)std::lround(song_->tempo[0].bpm), settings_.speed * 100.f, ts.num, ts.den, capo);
+    // The song's details as small pills: who, tempo at the practice speed, time, capo
+    {
+        const TimeSig& ts = song_->timeSigAt(0);
+        char tempo[64], sig[16], capo[48] = "";
+        std::snprintf(tempo, sizeof tempo, "%d BPM \xc3\x97 %.0f%%", song_->tempo.empty() ? 0 : (int)std::lround(song_->tempo[0].bpm), settings_.speed * 100.f);
+        std::snprintf(sig, sizeof sig, "%d/%d", ts.num, ts.den);
+        if (song_->capo > 0) std::snprintf(capo, sizeof capo, tr("Capo %d"), song_->capo);
+        const std::string artist = loc(song_->artist);
+        const char* pills[4] = {artist.c_str(), tempo, sig, capo};
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        for (const char* t : pills) {
+            if (!*t) continue;
+            const ImVec2 tsz = ImGui::CalcTextSize(t);
+            const ImVec2 sz(tsz.x + 18 * s, tsz.y + 6 * s);
+            ImGui::SameLine(0, 8 * s);
+            const float y = ImGui::GetCursorScreenPos().y + (ImGui::GetFrameHeight() - sz.y) * 0.5f + 4 * s;
+            const ImVec2 p(ImGui::GetCursorScreenPos().x, y);
+            ImGui::Dummy(ImVec2(sz.x, ImGui::GetFrameHeight()));
+            dl->AddRectFilled(p, ImVec2(p.x + sz.x, p.y + sz.y), IM_COL32(255, 255, 255, 13), sz.y * 0.5f);
+            dl->AddText(ImVec2(p.x + 9 * s, p.y + 3 * s), IM_COL32(196, 199, 207, 255), t);
+        }
+    }
     if (tracks_.size() > 1) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(220 * s);
@@ -179,8 +196,8 @@ void App::drawSongHeader() {
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("This file has several tracks; choose the one to practice"));
     }
-    ImGui::SameLine();
-    if (ImGui::SmallButton(tr("Export..."))) {
+    ImGui::SameLine(0, 12 * s);
+    if (IconButton("##export", IconDownload, ImVec2(ImGui::GetFrameHeight() + 6 * s, ImGui::GetFrameHeight()), false, 0, nullptr)) {
         exportSel_.assign(tracks_.size(), 0);
         for (size_t i = 0; i < tracks_.size(); ++i) exportSel_[i] = tracks_[i].isGuitarLike || tracks_[i].index == track_;
         ImGui::OpenPopup("##export");
@@ -261,7 +278,7 @@ void App::drawTransport() {
     char startTip[128];
     if (settings_.countIn) std::snprintf(startTip, sizeof startTip, tr("Start (Space): %d beats of count-in first"), settings_.countInBeats);
     else std::snprintf(startTip, sizeof startTip, "%s", tr("Start (Space)"));
-    if (IconButton("##play", playing ? IconPause : IconPlay, ImVec2(58 * s, 36 * s), true, playing ? P.yellow : P.green,
+    if (IconButton("##play", playing ? IconPause : IconPlay, ImVec2(52 * s, 40 * s), true, playing ? P.yellow : P.accent,
                    playing ? tr("Pause (Space)") : startTip)) {
         if (playing) practice_.pause();
         else practice_.play();
@@ -279,6 +296,7 @@ void App::drawTransport() {
     ImGui::EndDisabled();
     SameLineIfFits(TextWidth(tr("Speed")) + 160 * s);
     ImGui::BeginGroup();
+    ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("%s", tr("Speed"));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(150 * s);
@@ -287,7 +305,7 @@ void App::drawTransport() {
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", tr("Practice slower (Up/Down arrows change it by 5%). Beginners: start at 50%-70% and speed up once it feels easy"));
     ImGui::EndGroup();
-    auto chipW = [&](const char* l) { return TextWidth(l) + 30 * s; };
+    auto chipW = [&](const char* l) { return ToggleChipWidth(l); };
     SameLineIfFits(chipW(tr("Wait mode")));
     ToggleChip(tr("Wait mode"), &settings_.waitMode, P.cyan, tr("Only continue when you play the right note (W). Great for learning a new song"));
     SameLineIfFits(chipW(tr("Note names")));
@@ -623,11 +641,22 @@ void App::drawPitchRoll(ImVec2 size) {
     ImGui::InvisibleButton("##pitchroll", size);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 q(p.x + size.x, p.y + size.y);
-    dl->AddRectFilled(p, q, IM_COL32(20, 22, 26, 255), 6 * s);
+    DrawCard(dl, p, q, 14 * s);  // a card, like the panels around it
     dl->PushClipRect(p, q, true);
     const bool trail = settings_.laneBoard && settings_.leadTrail;  // the lead view's pitch trail
-    dl->AddText(ImVec2(p.x + 8 * s, p.y + 4 * s), P.textDim,
-                trail ? tr("Pitch trail: bars = where to be, line = your pitch") : tr("Blocks = notes to play, line = your pitch"));
+    {  // its heading, in small capitals, and what the marks mean
+        const char* head = trail ? tr("Pitch trail") : tr("Pitch");
+        std::string up = head;
+        bool ascii = true;
+        for (char ch : up) ascii = ascii && (unsigned char)ch < 128;
+        if (ascii)
+            for (char& ch : up) ch = (char)std::toupper((unsigned char)ch);
+        const float fs = ImGui::GetStyle().FontSizeBase * 0.74f;
+        dl->AddText(boldFont(), fs, ImVec2(p.x + 12 * s, p.y + 9 * s), IM_COL32(118, 123, 134, 255), up.c_str());
+        const float hw = boldFont()->CalcTextSizeA(fs, FLT_MAX, 0, up.c_str()).x;
+        dl->AddText(ImGui::GetFont(), fs * 1.08f, ImVec2(p.x + 22 * s + hw, p.y + 8 * s), IM_COL32(100, 105, 116, 255),
+                    trail ? tr("bars = where to be, line = your pitch") : tr("blocks = notes to play, line = your pitch"));
+    }
     if (trail && tl && keyOf_ != tl.get()) {
         const SongKey k = findKey(*tl);
         keyTonic_ = k.tonic, keyMinor_ = k.minor, keyOf_ = tl.get();
@@ -773,7 +802,11 @@ void App::drawPitchRoll(ImVec2 size) {
 void App::drawInfoPanel(ImVec2 size) {
     const float s = S();
     auto tl = practice_.timeline();
-    ImGui::BeginChild("##info", size, ImGuiChildFlags_Borders);
+    DrawCard(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(),
+             ImVec2(ImGui::GetCursorScreenPos().x + size.x, ImGui::GetCursorScreenPos().y + size.y), 14 * s);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));  // the card shows through
+    ImGui::BeginChild("##info", size, ImGuiChildFlags_AlwaysUseWindowPadding);
+    ImGui::PopStyleColor();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float w = ImGui::GetContentRegionAvail().x;
     const int ev = nextEventIndex();
@@ -782,7 +815,7 @@ void App::drawInfoPanel(ImVec2 size) {
     if (tl && ev >= 0) {
         const TimelineEvent& e = tl->events[ev];
         expected = tl->expectedMidis(ev);
-        ImGui::TextDisabled("%s", practice_.audio().holding() ? tr("Play now:") : tr("Next:"));
+        SectionLabel(practice_.audio().holding() ? tr("Play now") : tr("Next"));
         const float diagH = std::min(150.f * s, size.y * 0.42f);
         if (settings_.laneBoard && helpLevel_ == 2) {  // the Fretboard view's help is off: don't give it away here
             ImGui::PushFont(boldFont(), ImGui::GetStyle().FontSizeBase * 1.4f);
@@ -1300,8 +1333,12 @@ void App::drawPractice() {
         ImGui::SameLine();
     }
     ImGui::BeginChild("##pmain", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    BeginCard();
     drawSongHeader();
+    EndCard();
+    BeginCard();
     drawTransport();
+    EndCard();
     drawTimeline(24 * s);
     ImVec2 avail = ImGui::GetContentRegionAvail();
     const float hwH = std::max(200.f * s, avail.y * (settings_.lane3d || settings_.laneBoard ? 0.64f : 0.52f));  // the 3D neck needs room

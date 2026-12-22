@@ -1,8 +1,10 @@
 #include "ui/Widgets.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <vector>
 
 #include "common/I18n.h"
 #include "ui/Theme.h"
@@ -81,14 +83,19 @@ bool Knob(const char* id, const char* label, float* v, float vmin, float vmax, f
     }
     const ImVec2 c(p.x + w * 0.5f, p.y + r + 1.f);
     const float a0 = 0.75f * kPi, a1 = 2.25f * kPi, a = a0 + (a1 - a0) * t;
-    dl->AddCircleFilled(c, r, IM_COL32(22, 24, 28, 255), 40);
+    // A dark track ring with the value as a coloured arc from the minimum, round-capped, around a raised knob
     dl->PathArcTo(c, r - 3.f * s, a0, a1, 40);
-    dl->PathStroke(IM_COL32(60, 65, 74, 255), 0, 3.f * s);
-    dl->PathArcTo(c, r - 3.f * s, a0, a, 40);
-    dl->PathStroke(active || hovered ? lerpColor(color, IM_COL32_WHITE, 0.25f) : color, 0, 3.f * s);
-    const float rk = r - 7.5f * s;
-    dl->AddCircleFilled(c, rk, IM_COL32(70, 75, 85, 255), 32);
-    dl->AddCircle(c, rk, IM_COL32(95, 102, 114, 255), 32, 1.f);
+    dl->PathStroke(IM_COL32(18, 20, 25, 255), 0, 4.5f * s);
+    if (t > 0.002f) {
+        const ImU32 ac = active || hovered ? lerpColor(color, IM_COL32_WHITE, 0.25f) : color;
+        dl->PathArcTo(c, r - 3.f * s, a0, a, 40);
+        dl->PathStroke(ac, 0, 4.f * s);
+        for (float e : {a0, a}) dl->AddCircleFilled(ImVec2(c.x + std::cos(e) * (r - 3.f * s), c.y + std::sin(e) * (r - 3.f * s)), 2.f * s, ac, 10);
+    }
+    const float rk = r - 8.5f * s;
+    dl->AddCircleFilled(ImVec2(c.x, c.y + 1.5f * s), rk, IM_COL32(0, 0, 0, 70), 32);  // a soft shadow under the knob
+    dl->AddCircleFilled(c, rk, IM_COL32(45, 49, 58, 255), 32);
+    dl->AddCircle(c, rk, IM_COL32(64, 70, 82, 255), 32, 1.f);
     const ImVec2 d(std::cos(a), std::sin(a));
     dl->AddLine(ImVec2(c.x + d.x * rk * 0.25f, c.y + d.y * rk * 0.25f), ImVec2(c.x + d.x * (rk - 1.f), c.y + d.y * (rk - 1.f)),
                 IM_COL32(240, 240, 240, 255), 2.2f * s);
@@ -227,6 +234,79 @@ bool PowerButton(const char* id, bool on, float size, ImU32 color) {
     return clicked;
 }
 
+// Line icons on a 24-unit grid, stroked (in the spirit of Lucide, drawn here)
+static void DrawLineIcon(ImDrawList* dl, Icon icon, ImVec2 c, float sz, ImU32 col) {
+    const float u = sz / 24.f, lw = std::max(1.4f, 1.9f * u);
+    auto P2 = [&](float x, float y) { return ImVec2(c.x + (x - 12) * u, c.y + (y - 12) * u); };
+    auto line = [&](float x0, float y0, float x1, float y1) { dl->AddLine(P2(x0, y0), P2(x1, y1), col, lw); };
+    auto circ = [&](float x, float y, float r, bool fill = false) {
+        if (fill) dl->AddCircleFilled(P2(x, y), r * u, col, 24);
+        else dl->AddCircle(P2(x, y), r * u, col, 24, lw);
+    };
+    auto rect = [&](float x0, float y0, float x1, float y1, float r) { dl->AddRect(P2(x0, y0), P2(x1, y1), col, r * u, 0, lw); };
+    switch (icon) {
+        case IconSliders:
+            line(4, 21, 4, 14), line(4, 10, 4, 3), line(12, 21, 12, 12), line(12, 8, 12, 3), line(20, 21, 20, 16), line(20, 12, 20, 3);
+            line(1, 14, 7, 14), line(9, 8, 15, 8), line(17, 16, 23, 16);
+            break;
+        case IconPractice:
+            circ(12, 12, 9);
+            dl->AddTriangleFilled(P2(10, 8), P2(10, 16), P2(16.5f, 12), col);
+            break;
+        case IconTuner:
+            dl->PathArcTo(P2(12, 15), 9 * u, 3.4f, 6.02f, 24);
+            dl->PathStroke(col, 0, lw);
+            line(12, 15, 16, 9), circ(12, 15, 1.6f, true);
+            break;
+        case IconLooper:
+            dl->PathArcTo(P2(12, 12), 8 * u, -2.6f, 2.2f, 28);
+            dl->PathStroke(col, 0, lw);
+            dl->AddTriangleFilled(P2(3, 6.5f), P2(8.5f, 5.5f), P2(5.5f, 10.5f), col);
+            circ(12, 12, 2.2f, true);
+            break;
+        case IconGear:
+            circ(12, 12, 3.2f);
+            for (int k = 0; k < 8; ++k) {
+                const float a = k * 0.785398f, ca = std::cos(a), sa = std::sin(a);
+                line(12 + 6.2f * ca, 12 + 6.2f * sa, 12 + 9.4f * ca, 12 + 9.4f * sa);
+            }
+            circ(12, 12, 6.6f);
+            break;
+        case IconStrum:
+            line(6, 4, 6, 18), line(3, 15, 6, 19), line(9, 15, 6, 19);
+            line(16, 20, 16, 6), line(13, 9, 16, 5), line(19, 9, 16, 5);
+            break;
+        case IconFretboard:
+            rect(3, 5, 21, 19, 2), line(9, 5, 9, 19), line(15, 5, 15, 19), line(3, 10, 21, 10), line(3, 14, 21, 14);
+            break;
+        case IconChords:
+            line(4, 4, 20, 4), line(4, 20, 20, 20), circ(7, 9, 2, true), circ(12, 14, 2, true), circ(17, 10, 2, true);
+            break;
+        case IconScales:
+            line(3, 19, 8, 19), line(8, 19, 8, 14), line(8, 14, 13, 14), line(13, 14, 13, 9), line(13, 9, 18, 9), line(18, 9, 18, 4),
+                line(18, 4, 21, 4);
+            break;
+        case IconSearch: circ(11, 11, 7), line(16.5f, 16.5f, 21, 21); break;
+        case IconDownload: line(12, 3, 12, 15), line(7, 10, 12, 15), line(17, 10, 12, 15), line(5, 20, 19, 20); break;
+        case IconSpeaker:
+            dl->AddQuadFilled(P2(3, 9), P2(7, 9), P2(7, 15), P2(3, 15), col);
+            dl->AddTriangleFilled(P2(6, 9), P2(12, 4), P2(12, 20), col);
+            dl->AddTriangleFilled(P2(6, 9), P2(12, 20), P2(6, 15), col);
+            line(16, 9, 21, 15), line(21, 9, 16, 15);
+            break;
+        case IconLanes: line(4, 6, 20, 6), line(4, 12, 20, 12), line(4, 18, 20, 18); break;
+        case IconLayers:
+            dl->AddQuad(P2(12, 3), P2(21, 8), P2(12, 13), P2(3, 8), col, lw);
+            line(3, 13, 12, 18), line(12, 18, 21, 13);
+            break;
+        case IconGlobe:
+            circ(12, 12, 9), line(3, 12, 21, 12);
+            dl->AddEllipse(P2(12, 12), ImVec2(4 * u, 9 * u), col, 0, 24, lw);
+            break;
+        default: break;
+    }
+}
+
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float sz, ImU32 col) {
     const float h = sz * 0.5f;
     switch (icon) {
@@ -271,6 +351,7 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float sz, ImU32 col) {
             dl->AddLine(c, ImVec2(c.x, c.y - h * 0.4f), col, 2.f * S());
             dl->AddLine(c, ImVec2(c.x + h * 0.3f, c.y), col, 2.f * S());
             break;
+        default: DrawLineIcon(dl, icon, c, sz, col); break;
         case IconNote:
             dl->AddCircleFilled(ImVec2(c.x - h * 0.2f, c.y + h * 0.4f), h * 0.28f, col);
             dl->AddLine(ImVec2(c.x + h * 0.06f, c.y + h * 0.4f), ImVec2(c.x + h * 0.06f, c.y - h * 0.6f), col, 2.f * S());
@@ -280,35 +361,202 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 c, float sz, ImU32 col) {
 }
 
 bool IconButton(const char* id, Icon icon, ImVec2 size, bool active, ImU32 activeColor, const char* tooltip) {
-    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float s = S();
+    const ImVec2 p = ImGui::GetCursorScreenPos(), q(p.x + size.x, p.y + size.y);
     bool clicked = ImGui::InvisibleButton(id, size);
     const bool hov = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImU32 bg = active ? (activeColor ? activeColor : P.accent) : (held ? IM_COL32(80, 86, 96, 255) : hov ? IM_COL32(70, 76, 86, 255) : IM_COL32(56, 62, 71, 255));
-    dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), bg, 5.f * S());
-    DrawIcon(dl, icon, ImVec2(p.x + size.x * 0.5f, p.y + size.y * 0.5f), std::min(size.x, size.y) * 0.62f,
-             active ? IM_COL32(20, 20, 20, 255) : P.text);
+    const float r = std::min(12.f * s, size.y * 0.3f);
+    const float lift = Ease(ImGui::GetItemID(), hov && !held ? 1.f : 0.f);  // rises a pixel on hover
+    const ImVec2 a(p.x, p.y - lift * s), b(q.x, q.y - lift * s);
+    if (active) {
+        const ImU32 c = activeColor ? activeColor : P.accent;
+        for (int k = 3; k >= 1; --k)  // a soft glow under it
+            dl->AddRectFilled(ImVec2(a.x + 2 * s, a.y + k * 2.f * s), ImVec2(b.x - 2 * s, b.y + k * 2.f * s), withAlpha(c, 0.10f), r + k * s);
+        dl->AddRectFilled(a, b, held ? lerpColor(c, IM_COL32(0, 0, 0, 255), 0.15f) : c, r);
+        dl->AddRectFilled(a, ImVec2(b.x, a.y + size.y * 0.5f), IM_COL32(255, 255, 255, 30), r, ImDrawFlags_RoundCornersTop);
+    } else {
+        dl->AddRectFilled(a, b, held ? IM_COL32(58, 63, 73, 255) : hov ? IM_COL32(52, 57, 66, 255) : IM_COL32(42, 46, 54, 255), r);
+        dl->AddLine(ImVec2(a.x + r, a.y + 0.5f), ImVec2(b.x - r, a.y + 0.5f), IM_COL32(255, 255, 255, 14), 1.f);
+    }
+    DrawIcon(dl, icon, ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f), std::min(size.x, size.y) * 0.62f,
+             active ? IM_COL32(28, 20, 10, 255) : (hov ? P.text : IM_COL32(205, 208, 215, 255)));
     if (hov && tooltip) ImGui::SetTooltip("%s", tooltip);
     return clicked;
 }
+
+float Ease(ImGuiID id, float target, float speed) {
+    ImGuiStorage* st = ImGui::GetStateStorage();
+    float* v = st->GetFloatRef(id ^ 0x5EA5Eu, -1.f);
+    if (*v < -0.5f) *v = target;  // first frame: start where it is
+    *v += (target - *v) * std::min(1.f, ImGui::GetIO().DeltaTime * speed);
+    if (std::fabs(target - *v) < 0.002f) *v = target;
+    return *v;
+}
+
+float ToggleChipWidth(const char* label) { return ImGui::CalcTextSize(label).x + 44.f * S(); }
 
 bool ToggleChip(const char* label, bool* v, ImU32 onColor, const char* tooltip) {
     if (!onColor) onColor = P.accent;
     const ImVec2 ts = ImGui::CalcTextSize(label);
     const float s = S();
-    const ImVec2 size(ts.x + 30.f * s, ts.y + 10.f * s);
+    const ImVec2 size(ToggleChipWidth(label), ts.y + 12.f * s);
     const ImVec2 p = ImGui::GetCursorScreenPos();
     bool clicked = ImGui::InvisibleButton(label, size);
     if (clicked) *v = !*v;
     const bool hov = ImGui::IsItemHovered();
+    const float t = Ease(ImGui::GetItemID(), *v ? 1.f : 0.f);  // the switch slides
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y),
-                      *v ? withAlpha(onColor, hov ? 0.45f : 0.32f) : (hov ? IM_COL32(64, 70, 80, 255) : IM_COL32(48, 53, 61, 255)),
-                      size.y * 0.5f);
-    dl->AddCircleFilled(ImVec2(p.x + 11.f * s, p.y + size.y * 0.5f), 4.5f * s, *v ? onColor : IM_COL32(100, 105, 115, 255));
-    dl->AddText(ImVec2(p.x + 20.f * s, p.y + 5.f * s), *v ? P.text : P.textDim, label);
+    const ImU32 bg = lerpColor(hov ? IM_COL32(50, 55, 64, 255) : IM_COL32(40, 44, 52, 255), withAlpha(onColor, hov ? 0.26f : 0.18f), t);
+    dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), bg, size.y * 0.5f);
+    // the switch: a track and a knob
+    const float sw = 22.f * s, sh = 12.f * s, sx = p.x + 9.f * s, sy = p.y + (size.y - sh) * 0.5f;
+    dl->AddRectFilled(ImVec2(sx, sy), ImVec2(sx + sw, sy + sh), lerpColor(IM_COL32(64, 69, 80, 255), onColor, t), sh * 0.5f);
+    const float kr = sh * 0.5f - 2.f * s, kx = sx + sh * 0.5f + (sw - sh) * t;
+    dl->AddCircleFilled(ImVec2(kx, sy + sh * 0.5f), kr, lerpColor(IM_COL32(200, 203, 210, 255), IM_COL32(255, 255, 255, 255), t), 16);
+    dl->AddText(ImVec2(sx + sw + 7.f * s, p.y + (size.y - ts.y) * 0.5f), lerpColor(P.textDim, P.text, t), label);
     if (hov && tooltip) ImGui::SetTooltip("%s", tooltip);
     return clicked;
+}
+
+float SegmentedWidth(const char* const* labels, int n, const int* icons) {
+    const float s = S();
+    float w = 6 * s;
+    for (int i = 0; i < n; ++i) w += ImGui::CalcTextSize(labels[i]).x + 26 * s + (icons && icons[i] >= 0 ? 22 * s : 0);
+    return w;
+}
+
+bool Segmented(const char* id, const char* const* labels, int n, int* cur, const int* icons, const char* tooltip) {
+    const float s = S();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float h = ImGui::GetFrameHeight() + 4 * s, w = SegmentedWidth(labels, n, icons);
+    ImGui::PushID(id);
+    ImGui::InvisibleButton("##seg", ImVec2(w, h));
+    const bool hovered = ImGui::IsItemHovered();
+    const ImGuiID gid = ImGui::GetItemID();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    // the sunken track
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), IM_COL32(20, 22, 27, 255), 11 * s);
+    dl->AddRectFilled(p, ImVec2(p.x + w, p.y + 3 * s), IM_COL32(0, 0, 0, 60), 11 * s, ImDrawFlags_RoundCornersTop);
+    // where each option sits
+    float xs[16], ws[16];
+    float x = p.x + 3 * s;
+    for (int i = 0; i < n && i < 16; ++i) {
+        ws[i] = ImGui::CalcTextSize(labels[i]).x + 26 * s + (icons && icons[i] >= 0 ? 22 * s : 0);
+        xs[i] = x;
+        x += ws[i];
+    }
+    bool changed = false;
+    const ImVec2 m = ImGui::GetIO().MousePos;
+    int over = -1;
+    for (int i = 0; i < n && i < 16; ++i)
+        if (hovered && m.x >= xs[i] && m.x < xs[i] + ws[i]) over = i;
+    if (ImGui::IsItemClicked() && over >= 0 && over != *cur) *cur = over, changed = true;
+    const int c = std::clamp(*cur, 0, n - 1);
+    // the highlight glides to the chosen option
+    const float kx = Ease(gid, xs[c] - p.x, 14.f), kw = Ease(gid + 1, ws[c], 14.f);
+    const ImVec2 ka(p.x + kx, p.y + 3 * s), kb(p.x + kx + kw, p.y + h - 3 * s);
+    for (int k = 2; k >= 1; --k) dl->AddRectFilled(ImVec2(ka.x + 2 * s, ka.y + k * 2.f * s), ImVec2(kb.x - 2 * s, kb.y + k * 1.5f * s), withAlpha(P.accent, 0.10f), 9 * s);
+    dl->AddRectFilled(ka, kb, P.accent, 9 * s);
+    dl->AddRectFilled(ka, ImVec2(kb.x, (ka.y + kb.y) * 0.5f), IM_COL32(255, 255, 255, 34), 9 * s, ImDrawFlags_RoundCornersTop);
+    for (int i = 0; i < n && i < 16; ++i) {
+        const bool on = i == c;
+        const ImU32 tc = on ? IM_COL32(30, 20, 8, 255) : (i == over ? P.text : IM_COL32(165, 169, 178, 255));
+        float tx = xs[i] + 13 * s;
+        if (icons && icons[i] >= 0) {
+            DrawIcon(dl, (Icon)icons[i], ImVec2(tx + 8 * s, p.y + h * 0.5f), 17 * s, tc);
+            tx += 22 * s;
+        }
+        const ImVec2 ts = ImGui::CalcTextSize(labels[i]);
+        dl->AddText(on ? boldFont() : ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(tx, p.y + (h - ts.y) * 0.5f), tc, labels[i]);
+    }
+    if (hovered && tooltip) ImGui::SetTooltip("%s", tooltip);
+    ImGui::PopID();
+    return changed;
+}
+
+void DrawCard(ImDrawList* dl, ImVec2 a, ImVec2 b, float r, ImU32 fill) {
+    const float s = S();
+    if (r <= 0) r = 14 * s;
+    for (int k = 4; k >= 1; --k)  // a soft shadow, darker near the card
+        dl->AddRectFilled(ImVec2(a.x - k * 0.5f * s, a.y + k * 1.5f * s), ImVec2(b.x + k * 0.5f * s, b.y + k * 2.5f * s), IM_COL32(0, 0, 0, 22 + 6 * (4 - k)), r + k * s);
+    dl->AddRectFilled(a, b, fill ? fill : P.panel, r);
+    dl->AddLine(ImVec2(a.x + r, a.y + 0.5f), ImVec2(b.x - r, a.y + 0.5f), IM_COL32(255, 255, 255, 16), 1.f);
+}
+
+namespace {
+struct CardFrame {
+    ImDrawListSplitter split;
+    ImDrawList* dl;
+    ImVec2 start;
+    float width;
+};
+std::vector<CardFrame>& cardStack() {
+    static std::vector<CardFrame> st;
+    return st;
+}
+}  // namespace
+
+void BeginCard() {
+    const float s = S();
+    ImGui::Dummy(ImVec2(0, 4 * s));
+    auto& st = cardStack();
+    st.emplace_back();
+    CardFrame& f = st.back();
+    f.dl = ImGui::GetWindowDrawList();
+    f.start = ImGui::GetCursorScreenPos();
+    f.width = ImGui::GetContentRegionAvail().x;
+    f.split.Split(f.dl, 2);
+    f.split.SetCurrentChannel(f.dl, 1);
+    ImGui::BeginGroup();
+}
+
+void EndCard() {
+    const float s = S();
+    ImGui::EndGroup();
+    auto& st = cardStack();
+    if (st.empty()) return;
+    CardFrame& f = st.back();
+    const float bottom = ImGui::GetItemRectMax().y;
+    f.split.SetCurrentChannel(f.dl, 0);
+    DrawCard(f.dl, ImVec2(f.start.x - 6 * s, f.start.y - 6 * s), ImVec2(f.start.x + f.width + 6 * s, bottom + 6 * s));
+    f.split.Merge(f.dl);
+    st.pop_back();
+    ImGui::Dummy(ImVec2(0, 10 * s));
+}
+
+void SectionLabel(const char* text) {
+    std::string up = text;
+    bool ascii = true;
+    for (char ch : up) ascii = ascii && (unsigned char)ch < 128;
+    if (ascii)
+        for (char& ch : up) ch = (char)std::toupper((unsigned char)ch);
+    ImGui::PushFont(boldFont(), ImGui::GetStyle().FontSizeBase * 0.74f);
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(IM_COL32(118, 123, 134, 255)), "%s", up.c_str());
+    ImGui::PopFont();
+}
+
+void CardHeading(const char* title, Icon icon, const char* note) {
+    const float s = S();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float d = 30 * s;
+    dl->AddRectFilled(p, ImVec2(p.x + d, p.y + d), IM_COL32(232, 163, 61, 30), 8 * s);
+    DrawIcon(dl, icon, ImVec2(p.x + d * 0.5f, p.y + d * 0.5f), 17 * s, IM_COL32(232, 163, 61, 255));
+    ImGui::Dummy(ImVec2(d, d));
+    ImGui::SameLine(0, 12 * s);
+    ImGui::BeginGroup();
+    ImGui::PushFont(boldFont(), ImGui::GetStyle().FontSizeBase * 1.1f);
+    if (!note) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (d - ImGui::GetFontSize()) * 0.5f);
+    ImGui::TextUnformatted(title);
+    ImGui::PopFont();
+    if (note) {
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.82f);
+        ImGui::TextDisabled("%s", note);
+        ImGui::PopFont();
+    }
+    ImGui::EndGroup();
+    ImGui::Dummy(ImVec2(0, 6 * s));
 }
 
 void CentsGauge(float cents, bool valid, ImVec2 size, float green) {
