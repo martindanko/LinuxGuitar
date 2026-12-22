@@ -166,6 +166,7 @@ private:
     std::string curPreset_;
     char presetName_[128] = {0};
     bool addFxOpen_ = false;
+    int dragFx_ = -1;  // the effect card being dragged to a new place in the chain (-1: none)
     int addFxInsertAt_ = -1;
     bool deviceLostShown_ = false;  // the "sound card disconnected" message has been shown
     int irTargetSlot_ = -1;  // id of the effect waiting for the IR file dialog
