@@ -245,8 +245,11 @@ void App::drawScalesTab() {
     }
     ImGui::Spacing();
     ImGui::TextDisabled("%s", tr("Scale"));
-    for (int k = 0; k < kScaleTypes; ++k)
-        if (ImGui::Selectable(tr(scaleTypeName((ScaleType)k)), k == st.drillScale)) st.drillScale = k;
+    for (int k = 0; k < kScaleTypes; ++k) {
+        std::string nm = tr(scaleTypeName((ScaleType)k));  // a heading here: "Minor pentatonic"
+        if (!nm.empty() && nm[0] >= 'a' && nm[0] <= 'z') nm[0] = (char)(nm[0] - 'a' + 'A');
+        if (ImGui::Selectable(nm.c_str(), k == st.drillScale)) st.drillScale = k;
+    }
     ImGui::Spacing();
     ImGui::TextDisabled("%s", tr("Where on the neck"));
     {  // the neck from the nut to fret 17, and each box as a bar on its own row; click one to choose it
@@ -287,16 +290,50 @@ void App::drawScalesTab() {
             if (mouse.y >= y0 && mouse.y < y0 + rowH && mouse.x >= x0 && mouse.x <= x1) clicked = b;
         }
         if (ImGui::IsItemClicked() && clicked >= 0) st.drillBox = clicked;
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Click a box to practise it (\xe2\x86\x90 \xe2\x86\x92 also step through them)"));
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Click a shape to practise it (\xe2\x86\x90 \xe2\x86\x92 also step through them)"));
     }
-    for (int b = 0; b < nBoxes && nBoxes > 1; ++b) {
-        if (b) ImGui::SameLine(0, 4 * s);
-        const bool on = b == st.drillBox;
-        if (on) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(90, 62, 26, 255));
-        char n[16];
-        std::snprintf(n, sizeof n, "%d", b + 1);
-        if (ImGui::Button(n, ImVec2((leftW - 24 * s - 4 * s * (nBoxes - 1)) / nBoxes - 2 * s, 0))) st.drillBox = b;
-        if (on) ImGui::PopStyleColor();
+    // The notes in the shape, from the root up, coloured by role; then what the colours mean
+    ImGui::Spacing();
+    ImGui::TextDisabled("%s", tr("In this shape"));
+    {
+        unsigned pcs = 0;
+        for (auto& n : box) pcs |= 1u << (n.midi % 12);
+        ImDrawList* ldl = ImGui::GetWindowDrawList();
+        const float r = 16 * s, step = 2 * r + 6 * s;
+        ImVec2 c = ImGui::GetCursorScreenPos();
+        c.x += r, c.y += r + 2 * s;
+        int k = 0;
+        for (int i = 0; i < 12; ++i) {
+            const int pc = (tonic + i) % 12;
+            if (!(pcs >> pc & 1u)) continue;
+            const ImVec2 at(c.x + (k % 6) * step, c.y + (k / 6) * step);
+            ldl->AddCircleFilled(at, r, roleCol(pc + 60), 32);
+            const char* nm = pitchClassLabel(pc);
+            const ImVec2 ts = boldFont()->CalcTextSizeA(14 * s, FLT_MAX, 0, nm);
+            ldl->AddText(boldFont(), 14 * s, ImVec2(at.x - ts.x * 0.5f, at.y - ts.y * 0.5f), IM_COL32(21, 22, 26, 255), nm);
+            ++k;
+        }
+        ImGui::Dummy(ImVec2(0, ((k + 5) / 6) * step + 2 * s));
+    }
+    ImGui::Spacing();
+    {
+        static const char* kNm[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
+        const std::string chord = std::string(kNm[tonic]) + (scaleIsMinor(type) ? "m" : "");
+        char a[48], b[64], c[64];
+        std::snprintf(a, sizeof a, tr("Root %s"), kNm[tonic]);
+        std::snprintf(b, sizeof b, tr("Chord tones of %s"), chord.c_str());
+        std::snprintf(c, sizeof c, "%s", tr("Other scale notes"));
+        const char* items[4] = {a, b, c, tr("Found")};
+        const ImU32 cols[4] = {kLeadRoot, kLeadChord, kLeadScale, P.green};
+        ImDrawList* ldl = ImGui::GetWindowDrawList();
+        for (int i = 0; i < (st.scMode == 0 ? 4 : 3); ++i) {
+            const ImVec2 lp = ImGui::GetCursorScreenPos();
+            const ImVec2 dc(lp.x + 6 * s, lp.y + ImGui::GetFontSize() * 0.5f);
+            if (i == 3) ldl->AddCircle(dc, 5 * s, cols[i], 16, 2 * s);
+            else ldl->AddCircleFilled(dc, 5 * s, cols[i], 16);
+            ImGui::SetCursorScreenPos(ImVec2(lp.x + 18 * s, lp.y));
+            ImGui::TextDisabled("%s", items[i]);
+        }
     }
     ImGui::EndChild();
     ImGui::SameLine(0, 10 * s);
@@ -375,8 +412,34 @@ void App::drawScalesTab() {
     ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(bigCol), "%s", big);
     ImGui::PopFont();
     ImGui::TextDisabled("%s", sub);
+    if (!scMsg_.empty()) {
+        ImGui::SameLine(0, 16 * s);
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(scMsgCol_), "%s", scMsg_.c_str());
+    }
     ImGui::EndGroup();
-    ImGui::SameLine(0, 24 * s);
+    // The controls, in one line on the right of the status, Start last
+    {
+        const ImGuiStyle& gs = ImGui::GetStyle();
+        const float gap = 14 * s, radio = ImGui::GetFrameHeight() + gs.ItemInnerSpacing.x;
+        float w = 0;
+        if (st.scMode == 0) w = TextWidth(tr("Start over")) + 2 * gs.FramePadding.x;
+        else {
+            w = ToggleChipWidth(tr("Wait for me")) + gap + 110 * s;
+            if (st.scMode == 1)
+                w += radio * 2 + TextWidth(tr("Up and down")) + TextWidth(tr("In threes")) + gs.ItemSpacing.x + gap + TextWidth(tr("Start at")) +
+                     gs.ItemSpacing.x + 130 * s + gap;
+            else
+                w += TextWidth(tr("Rounds")) + TextWidth(tr("Tempo")) + 2 * gs.ItemSpacing.x + 100 * s + 120 * s + 14 * s + gap;
+        }
+        const float top = ImGui::GetItemRectMin().y, hgt = ImGui::GetItemRectSize().y;
+        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+        ImGui::SameLine(0, 24 * s);
+        if (ImGui::GetCursorScreenPos().x + w <= right) {  // fits beside the status: right-aligned, centred on it
+            ImGui::SetCursorScreenPos(ImVec2(right - w, top + (hgt - ImGui::GetFrameHeight()) * 0.5f));
+        } else {
+            ImGui::NewLine();
+        }
+    }
     ImGui::BeginGroup();
     if (st.scMode == 0) {
         if (ImGui::Button(tr("Start over"))) {
@@ -387,16 +450,19 @@ void App::drawScalesTab() {
     } else {
         ToggleChip(tr("Wait for me"), &st.scWait, P.cyan,
                    tr("Each note you play waits until you pluck the right one (the app's calls still play through). Turn it off to play in time; Run then speeds up as you get it clean"));
+        ImGui::SameLine(0, 14 * s);
         ImGui::BeginDisabled(scOn_);
         if (st.scMode == 1) {
             ImGui::RadioButton(tr("Up and down"), &st.drillPattern, 0);
             ImGui::SameLine();
             ImGui::RadioButton(tr("In threes"), &st.drillPattern, 1);
+            ImGui::SameLine(0, 14 * s);
             ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("%s", tr("Start at"));
             ImGui::SameLine();
             ImGui::SetNextItemWidth(130 * s);
             ImGui::SliderInt("##scbpm", &st.drillBpm, 40, 160, tr("%d BPM"));
+            ImGui::SameLine(0, 14 * s);
         } else {
             ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("%s", tr("Rounds"));
@@ -408,6 +474,7 @@ void App::drawScalesTab() {
             ImGui::SameLine();
             ImGui::SetNextItemWidth(120 * s);
             ImGui::SliderInt("##scrbpm", &st.crBpm, 40, 140, tr("%d BPM"));
+            ImGui::SameLine(0, 14 * s);
         }
         ImGui::EndDisabled();
         ImGui::BeginDisabled(!scOn_ && sys == ShapeSys::Full);
@@ -420,19 +487,18 @@ void App::drawScalesTab() {
             ImGui::SetTooltip("%s", tr(sys == ShapeSys::Full ? "Pick a shape or a range to practise it this way" : "Space"));
     }
     ImGui::EndGroup();
-    if (!scMsg_.empty()) {
-        ImGui::SameLine(0, 24 * s);
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(scMsgCol_), "%s", scMsg_.c_str());
-    }
 
     // ---- the board: the same fretboard as everywhere else
     const int lastFret = 21;  // the whole neck, so any fret can be clicked
     ImGui::Dummy(ImVec2(0, 6 * s));
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const ImVec2 p = ImGui::GetCursorScreenPos();
-    const float stripH = 64 * s, numH = 30 * s, legendH = 26 * s, shapeH = 34 * s;
-    const float room = avail.y - stripH - numH - legendH - shapeH - 30 * s;
-    const float boardH = std::max(40 * s, std::min(room, 6 * 84 * s) * 0.72f);  // never negative, however small the window
+    const float stripH = 64 * s, numH = 30 * s, shapeH = 40 * s;
+    const float room = avail.y - stripH - numH - shapeH - 30 * s;
+    // As tall as the room allows, but kept in a neck's proportions: at most about a quarter of its width (and the height
+    // it always had); never negative, however small the window. Spare height goes evenly above and below it.
+    const float boardH = std::max(40 * s, std::min({room * 0.9f, 6 * 84 * s * 0.72f, avail.x * 0.27f}));
+    const float boardPad = std::max(0.f, (room - 10 * s - boardH) * 0.5f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     int lo, hi;
     fretSpan(box, lo, hi);
@@ -454,10 +520,10 @@ void App::drawScalesTab() {
         const int bar = drawTabPage("##scpage", ImVec2(avail.x, std::max(120 * s, room + numH)), cols, v, tabPageScales_);
         if (bar >= 0 && scOn_ && tl && bar < (int)tl->barTimes.size()) practice_.seek(tl->barTimes[bar]);
     } else {
-        const float sh = boardH / 6.f, y0 = p.y + sh * 0.5f + 8 * s;
+        const float sh = boardH / 6.f, y0 = p.y + boardPad + sh * 0.5f + 8 * s;
         Board board = makeBoard(p.x + 8 * s, p.x + avail.x - 12 * s, y0, y0 + 5 * sh, 1, lastFret);
         board.taper = 0.08f;
-        ImGui::Dummy(ImVec2(avail.x, boardH + numH + 16 * s));
+        ImGui::Dummy(ImVec2(avail.x, boardPad + boardH + numH + 16 * s));
         bool hot[32] = {};
         if (sys != ShapeSys::Full)
             for (int f = std::max(1, lo); f <= hi && f < 32; ++f) hot[f] = true;
@@ -592,20 +658,21 @@ void App::drawScalesTab() {
             if (st.scMode == 0 && scFound_[i]) dl->AddCircle(c, r + 4 * s, P.green, 32, 2.5f * s);
             char t[16];
             if (st.leadFingers && fingers[i] > 0) std::snprintf(t, sizeof t, "%d", fingers[i]);
-            else std::snprintf(t, sizeof t, "%s", pitchClassName(n.midi));
+            else std::snprintf(t, sizeof t, "%s", pitchClassLabel(n.midi));
             label(c, r * (t[1] ? 0.8f : 1.05f), n.fret == 0 ? withAlpha(col, a) : withAlpha(IM_COL32(18, 18, 20, 255), 0.4f + 0.6f * a), t);
             if (st.scNames && st.leadFingers && r > 9 * s)
-                dl->AddText(boldFont(), 12 * s, ImVec2(c.x + r * 0.8f, c.y - r - 6 * s), IM_COL32(220, 220, 228, (int)(200 * a)), pitchClassName(n.midi));
+                dl->AddText(boldFont(), 12 * s, ImVec2(c.x + r * 0.8f, c.y - r - 6 * s), IM_COL32(220, 220, 228, (int)(200 * a)), pitchClassLabel(n.midi));
         }
         // Explore: a note outside the scale, gently
         if (st.scMode == 0 && scWrongMidi_ >= 0 && now - scWrongAt_ < 1.5 && lastHeard && lastHeard->midi == scWrongMidi_) {
             const ImVec2 c = at(lastHeard->string, lastHeard->fret);
             dl->AddCircle(c, Rf(lastHeard->fret) * 0.9f, IM_COL32(200, 200, 210, 160), 28, 2 * s);
             char b[64];
-            std::snprintf(b, sizeof b, tr("%s isn't in this scale"), pitchClassName(scWrongMidi_));
+            std::snprintf(b, sizeof b, tr("%s isn't in this scale"), pitchClassLabel(scWrongMidi_));
             dl->AddText(ImVec2(c.x + Rf(lastHeard->fret), c.y - Rf(lastHeard->fret) - ImGui::GetFontSize()), P.textDim, b);
         }
 
+        ImGui::Dummy(ImVec2(0, boardPad));
     }  // the board
 
     // ---- the kind of shape, and which one (or, for a range, how wide)
@@ -656,29 +723,6 @@ void App::drawScalesTab() {
             ImGui::TextDisabled("%s", tr("Click a fret number to practise a range from there"));
         }
         ImGui::EndDisabled();
-    }
-
-    // ---- legend
-    {
-        static const char* kNm[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
-        const std::string chord = std::string(kNm[tonic]) + (scaleIsMinor(type) ? "m" : "");
-        char a[48], b[64], c[64];
-        std::snprintf(a, sizeof a, tr("Root %s"), kNm[tonic]);
-        std::snprintf(b, sizeof b, tr("Chord tones of %s"), chord.c_str());
-        std::snprintf(c, sizeof c, "%s", tr("Other scale notes"));
-        const char* items[3] = {a, b, c};
-        const ImU32 cols[3] = {kLeadRoot, kLeadChord, kLeadScale};
-        ImVec2 lp = ImGui::GetCursorScreenPos();
-        for (int i = 0; i < 3; ++i) {
-            dl->AddCircleFilled(ImVec2(lp.x + 6 * s, lp.y + ImGui::GetFontSize() * 0.5f), 5 * s, cols[i], 16);
-            dl->AddText(ImVec2(lp.x + 15 * s, lp.y), P.textDim, items[i]);
-            lp.x += ImGui::CalcTextSize(items[i]).x + 34 * s;
-        }
-        if (st.scMode == 0) {
-            dl->AddCircle(ImVec2(lp.x + 6 * s, lp.y + ImGui::GetFontSize() * 0.5f), 5 * s, P.green, 16, 2 * s);
-            dl->AddText(ImVec2(lp.x + 15 * s, lp.y), P.textDim, tr("Found"));
-        }
-        ImGui::Dummy(ImVec2(0, legendH));
     }
 
     // ---- one card per box: best Run tempo, when it was last practised

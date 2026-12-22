@@ -27,7 +27,7 @@ void drawTabStrip(ImDrawList* dl, ImVec2 p0, ImVec2 p1, const std::vector<TabCol
         if (b < shown) {
             char n[16];
             std::snprintf(n, sizeof n, "%d", v.firstBar + b + 1);
-            dl->AddText(ImGui::GetFont(), 13 * s, ImVec2(x + 4 * s, ty1 + 10 * s), P.textDim, n);
+            dl->AddText(boldFont(), 15 * s, ImVec2(x + 4 * s, ty1 + 9 * s), IM_COL32(178, 182, 192, 255), n);
         }
     }
     const float fsz = std::min(19 * s, (ty1 - ty0) / 5.f * 0.8f);  // as big as the string spacing allows
