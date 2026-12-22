@@ -57,6 +57,12 @@ sudo pacman -S --needed base-devel cmake git alsa-lib libpulse dbus sdl2 mesa zl
 ./install.sh --uninstall       # remove it again (settings, imported songs and scores are kept)
 ```
 
+On Arch you can instead build it as a real pacman package (listed, upgraded and removed by pacman, installed into `/usr`):
+
+```bash
+cd packaging/arch && makepkg -si   # builds the latest main from GitHub, runs the tests, installs; run again to upgrade
+```
+
 After installing, start Guitar Studio from the menu or the desktop icon, or run `guitarstudio` in a terminal
 (`guitarstudio my_song.gp5` imports a song and starts practicing). Song files (.gtab, .gp3/.gp4/.gp5/.gpx, .musicxml/.mxl,
 .mid) can also be opened with it from the file manager. After changing the code or pulling updates, run `./install.sh` again.

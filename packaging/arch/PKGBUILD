@@ -1,0 +1,86 @@
+# Guitar Studio for Arch Linux (and Manjaro, EndeavourOS, Omarchy).
+# Builds the latest main branch from GitHub. In this folder:
+#     makepkg -si          build, test and install (pacman then lists, upgrades and removes it like any package)
+#     makepkg -si --nocheck   the same without running the test suite (saves a minute or two)
+# Upgrade later by running makepkg -si again: it fetches the newest commit.
+# Afterwards, optionally: scripts/setup_realtime.sh (or just: sudo pacman -S realtime-privileges &&
+# sudo usermod -aG realtime $USER), then log in again, for the lowest latency.
+
+pkgname=guitarstudio-git
+_name=guitarstudio
+pkgver=r0.0000000
+pkgrel=1
+pkgdesc="Guitar effects, practice (songs, scales, strumming, chords) and low-latency tone for Linux"
+arch=('x86_64')
+url="https://github.com/martindanko/LinuxGuitar"
+# The app is MIT; Eigen (built into the binary, header-only) is MPL 2.0
+license=('MIT' 'MPL-2.0')
+depends=('alsa-lib' 'libpulse' 'dbus' 'sdl2' 'libglvnd' 'zlib' 'glibc' 'gcc-libs' 'hicolor-icon-theme')
+makedepends=('git' 'cmake')
+optdepends=('zenity: Open and Save dialogs'
+            'realtime-privileges: real-time priority for the steadiest low latency (join the realtime group)'
+            'pipewire-pulse: system audio passthrough and Bluetooth output (or pulseaudio)')
+provides=("${_name}")
+conflicts=("${_name}")
+# LTO stays off: NAM's model types register themselves from static initialisers in a whole-archive static library,
+# which link-time optimisation is free to drop
+options=('!lto')
+
+# The third-party code is pinned to exactly what scripts/fetch_deps.sh fetches (keep the two in sync)
+_imgui=1.92.9b
+_glm=1.0.1
+_nam=d3189ed482ded880c128bf312941266c4fa5ceec
+_eigen=bc3b39870ecb690a623a3f49149a358b95c5781d  # NAM's Dependencies/eigen submodule at that commit
+source=("${_name}::git+https://github.com/martindanko/LinuxGuitar.git"
+        "imgui-${_imgui}.tar.gz::https://github.com/ocornut/imgui/archive/refs/tags/v${_imgui}.tar.gz"
+        "glm-${_glm}.tar.gz::https://github.com/g-truc/glm/archive/refs/tags/${_glm}.tar.gz"
+        "nam-${_nam:0:7}.tar.gz::https://github.com/sdatkinson/NeuralAmpModelerCore/archive/${_nam}.tar.gz"
+        "eigen-${_eigen:0:7}.tar.gz::https://gitlab.com/libeigen/eigen/-/archive/${_eigen}/eigen-${_eigen}.tar.gz")
+sha256sums=('SKIP'
+            '21d8a0a565e85dce943e375db00812c2f3f0ab21f3f0f7964e364a63422d7f99'
+            '9f3174561fd26904b23f0db5e560971cbf9b3cbda0b280f04d5c379d03bf234c'
+            '6a77603c5b65db709fd8ece1b7b694cf0dc24049f4969d60a07a9278e9ffa915'
+            '5f6557d1aca6e959a4b955c55f2935261fd30de59c0c79e35bc6d5cbe1de22d1')
+
+pkgver() {
+    cd "${_name}"
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+    # Lay the pinned sources out as third_party/, where CMakeLists.txt expects them
+    local tp="${srcdir}/${_name}/third_party"
+    rm -rf "${tp}/imgui" "${tp}/glm" "${tp}/nam"
+    mkdir -p "${tp}"
+    cp -r "${srcdir}/imgui-${_imgui}" "${tp}/imgui"
+    mkdir -p "${tp}/glm"
+    cp -r "${srcdir}/glm-${_glm}/glm" "${srcdir}/glm-${_glm}/copying.txt" "${tp}/glm/"
+    cp -r "${srcdir}/NeuralAmpModelerCore-${_nam}" "${tp}/nam"
+    rm -rf "${tp}/nam/Dependencies/eigen"
+    cp -r "${srcdir}/eigen-${_eigen}" "${tp}/nam/Dependencies/eigen"
+}
+
+build() {
+    # The app builds for this computer's own CPU (-march=native, set in CMakeLists.txt): the effects and the pitch
+    # detection are noticeably faster that way, and makepkg builds on the machine that will run it anyway
+    cmake -S "${_name}" -B build \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -Wno-dev
+    cmake --build build
+}
+
+check() {
+    # All offline: no sound card needed (the hardware test is not registered by default)
+    ctest --test-dir build --output-on-failure
+}
+
+package() {
+    DESTDIR="${pkgdir}" cmake --install build
+    install -Dm644 "${_name}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 "${_name}/third_party/nam/Dependencies/eigen/COPYING.MPL2" \
+        "${pkgdir}/usr/share/licenses/${pkgname}/Eigen-COPYING.MPL2"
+    install -Dm644 "${_name}/third_party/glm/copying.txt" "${pkgdir}/usr/share/licenses/${pkgname}/GLM-copying.txt"
+    install -Dm644 "${_name}/third_party/imgui/LICENSE.txt" "${pkgdir}/usr/share/licenses/${pkgname}/ImGui-LICENSE.txt"
+    install -Dm644 "${_name}/third_party/nam/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/NAM-LICENSE"
+}

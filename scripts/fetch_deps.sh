@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Downloads third-party dependencies (Dear ImGui, GLM, NeuralAmpModelerCore). Only needs to run once.
+# The same versions are pinned in packaging/arch/PKGBUILD (with checksums): change both together.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 IMGUI_TAG="v1.92.9b"

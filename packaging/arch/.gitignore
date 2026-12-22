@@ -1,0 +1,6 @@
+# makepkg leftovers
+/src/
+/pkg/
+/guitarstudio/
+*.tar.gz
+*.pkg.tar.*
